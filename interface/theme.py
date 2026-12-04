@@ -217,6 +217,50 @@ def aplicar_tema(root):
     )
 
 
+    style.configure(
+        "Toolbar.TButton",
+        background=COR_PAINEL_2,
+        foreground=COR_TEXTO,
+        bordercolor=COR_BORDA,
+        lightcolor=COR_BORDA,
+        darkcolor=COR_BORDA,
+        padding=(6, 4),
+        font=("Segoe UI", 9, "bold"),
+    )
+
+    style.map(
+        "Toolbar.TButton",
+        background=[
+            ("active", COR_SELECAO),
+            ("pressed", COR_SELECAO),
+            ("disabled", COR_PAINEL),
+        ],
+        foreground=[
+            ("disabled", COR_TEXTO_SECUNDARIO),
+        ],
+    )
+
+    style.configure(
+        "ToolbarAccent.TButton",
+        background=COR_DESTAQUE,
+        foreground="#FFFFFF",
+        bordercolor=COR_DESTAQUE,
+        padding=(7, 4),
+        font=("Segoe UI", 9, "bold"),
+    )
+
+    style.map(
+        "ToolbarAccent.TButton",
+        background=[
+            ("active", "#6AB2FF"),
+            ("pressed", "#3989DE"),
+            ("disabled", COR_PAINEL),
+        ],
+        foreground=[
+            ("disabled", COR_TEXTO_SECUNDARIO),
+        ],
+    )
+
     # ========================================================
     # TREEVIEW
     # ========================================================

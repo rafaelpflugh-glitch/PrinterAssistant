@@ -330,7 +330,7 @@ class ReportService:
             dest_ip = IMPRESSORA_TSC
             try:
                 from core.config import resolver_ip
-                dest_ip = resolver_ip(IMPRESSORA_TSC, tipo="relatorio")
+                dest_ip = resolver_ip(IMPRESSORA_TSC, tipo="ativo")
             except Exception:
                 pass
         except Exception:

@@ -13,6 +13,7 @@ from core.config import salvar_ip_recente
 from core.updater import verificar_atualizacao
 from interface.printer_view import PrinterView
 from interface.settings_window import SettingsWindow
+from interface.destino_dialog import DestinoDialog
 from interface.manual_ip_dialog import ManualIPDialog
 from interface.update_dialog import UpdateDialog
 from interface.theme import aplicar_tema
@@ -52,12 +53,12 @@ class MainWindow(tk.Tk):
         )
 
         self.geometry(
-            "1100x780"
+            "1060x700"
         )
 
         self.minsize(
             900,
-            650,
+            640,
         )
 
         self.device = None
@@ -76,6 +77,11 @@ class MainWindow(tk.Tk):
         self._criar_interface()
 
         instalar_protecao_alt_tab(self)
+
+        # Atalho global F5 na janela principal: atualiza a coleta (ou redescobre na tela inicial)
+        # Obs.: ESC intencionalmente NÃO fecha a janela principal (apenas Alt+F4 / X).
+        self.bind("<F5>", self._atalho_f5)
+        self.bind("<F6>", self._atalho_f6)
 
         self.after(
             300,
@@ -98,12 +104,12 @@ class MainWindow(tk.Tk):
     ):
 
         # -----------------------------------------------------
-        # TOPO
+        # TOPO (TÍTULO + BARRA DE AÇÕES COMPACTA E RESPONSIVA)
         # -----------------------------------------------------
 
         topo = ttk.Frame(
             self,
-            padding=(20, 15),
+            padding=(16, 10, 16, 4),
         )
 
         topo.pack(
@@ -117,28 +123,17 @@ class MainWindow(tk.Tk):
 
         ttk.Label(
             topo,
-            text=f"Printer Assistant  {__version__}",
+            text=f"Printer Assistant {__version__}",
             font=(
                 "Segoe UI",
-                20,
+                14,
                 "bold",
             ),
         ).grid(
             row=0,
             column=0,
             sticky="w",
-        )
-
-        self.lbl_rede = ttk.Label(
-            topo,
-            text="Rede: identificando...",
-        )
-
-        self.lbl_rede.grid(
-            row=1,
-            column=0,
-            sticky="w",
-            pady=(4, 0),
+            padx=(0, 10),
         )
 
         botoes_topo = ttk.Frame(
@@ -148,70 +143,106 @@ class MainWindow(tk.Tk):
         botoes_topo.grid(
             row=0,
             column=1,
-            rowspan=2,
             sticky="e",
+        )
+
+        self.btn_destino = ttk.Button(
+            botoes_topo,
+            text="🏷 Etiqueta Destino",
+            command=self.abrir_etiqueta_destino,
+            style="ToolbarAccent.TButton",
+        )
+
+        self.btn_destino.pack(
+            side="left",
+            padx=(0, 5),
         )
 
         self.btn_config = ttk.Button(
             botoes_topo,
             text="⚙ Configurações",
             command=self.abrir_configuracoes,
+            style="Toolbar.TButton",
         )
 
         self.btn_config.pack(
             side="left",
-            padx=(0, 6),
+            padx=(0, 5),
         )
 
         self.btn_manual = ttk.Button(
             botoes_topo,
-            text="Adicionar IP Manual",
+            text="+ IP Manual",
             command=self.adicionar_ip_manual,
+            style="Toolbar.TButton",
         )
 
         self.btn_manual.pack(
             side="left",
-            padx=(0, 6),
+            padx=(0, 5),
         )
 
         self.btn_redescobrir = ttk.Button(
             botoes_topo,
             text="Redescobrir",
             command=self.iniciar_descoberta,
+            style="Toolbar.TButton",
         )
 
         self.btn_redescobrir.pack(
             side="left",
-            padx=(0, 6),
+            padx=(0, 5),
         )
 
         self.btn_scan_profundo = ttk.Button(
             botoes_topo,
             text="🔍 Scan Profundo",
             command=self.iniciar_descoberta_profunda,
+            style="Toolbar.TButton",
         )
 
         self.btn_scan_profundo.pack(
             side="left",
         )
 
-
         # -----------------------------------------------------
-        # STATUS
+        # LINHA DE REDE & STATUS (LARGURA TOTAL, SEM SOBREPOSIÇÃO)
         # -----------------------------------------------------
 
         status_frame = ttk.Frame(
             self,
-            padding=(20, 0, 20, 10),
+            padding=(16, 2, 16, 6),
         )
 
         status_frame.pack(
             fill="x"
         )
 
+        info_esq = ttk.Frame(status_frame)
+        info_esq.pack(side="left", fill="x", expand=True)
+
+        self.lbl_rede = ttk.Label(
+            info_esq,
+            text="Rede: identificando...",
+            style="Secondary.TLabel",
+            font=("Segoe UI", 9),
+        )
+
+        self.lbl_rede.pack(
+            side="left",
+        )
+
+        ttk.Label(
+            info_esq,
+            text="   •   ",
+            style="Secondary.TLabel",
+            font=("Segoe UI", 9),
+        ).pack(side="left")
+
         self.lbl_status = ttk.Label(
-            status_frame,
+            info_esq,
             text="Inicializando...",
+            font=("Segoe UI", 9),
         )
 
         self.lbl_status.pack(
@@ -222,12 +253,14 @@ class MainWindow(tk.Tk):
             status_frame,
             text="Verificar atualização",
             command=self._acao_botao_atualizacao,
+            style="Toolbar.TButton",
         )
 
         self.btn_atualizar.pack(
             side="right"
         )
 
+        ttk.Separator(self, orient="horizontal").pack(fill="x", padx=16, pady=(0, 4))
 
         # -----------------------------------------------------
         # ÁREA PRINCIPAL
@@ -235,7 +268,7 @@ class MainWindow(tk.Tk):
 
         self.area = ttk.Frame(
             self,
-            padding=(20, 0, 20, 20),
+            padding=(14, 0, 14, 10),
         )
 
         self.area.pack(
@@ -266,6 +299,22 @@ class MainWindow(tk.Tk):
 
         SettingsWindow(
             self
+        )
+
+    def abrir_etiqueta_destino(
+        self,
+    ):
+
+        modelo = ""
+        if self.device is not None:
+            try:
+                ident = getattr(self.device, "identificacao", {}) or {}
+                modelo = str(ident.get("modelo") or "").strip()
+            except Exception:
+                modelo = ""
+        DestinoDialog(
+            self,
+            modelo_inicial=modelo,
         )
 
 
@@ -1286,6 +1335,32 @@ class MainWindow(tk.Tk):
     # =========================================================
     # ATUALIZAR
     # =========================================================
+
+    def _atalho_f5(
+        self,
+        event=None,
+    ):
+        if (
+            self.device is not None
+            and self.printer_view is not None
+            and self.printer_view.winfo_exists()
+        ):
+            self.atualizar()
+        elif not self._coleta_em_andamento:
+            self.iniciar_descoberta()
+        return "break"
+
+    def _atalho_f6(
+        self,
+        event=None,
+    ):
+        if (
+            self.device is not None
+            and self.printer_view is not None
+            and self.printer_view.winfo_exists()
+        ):
+            self.printer_view._clicar_demonstracao()
+        return "break"
 
     def atualizar(
         self,

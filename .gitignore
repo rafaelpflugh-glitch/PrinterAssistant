@@ -44,6 +44,9 @@ relatorios/
 printer_data.json
 printers_found.json
 
+# Credenciais locais (nunca versionar no Git)
+trello_secret.json
+
 # IDEs e Editores
 .vscode/
 .idea/

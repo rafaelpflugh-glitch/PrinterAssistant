@@ -276,44 +276,71 @@ def gerar_tspl_producao(texto_pn: str, serial: str) -> str:
     Gera o código TSPL para rolo de 2 colunas (104mm total x 38mm altura):
     - Coluna Esquerda: X = 45 (Margem perfeitamente alinhada com a direita)
     - Coluna Direita: X = 465 (Margem direita ajustada)
-    - DENSITY 14 & SPEED 3: Nitidez e fusão térmica perfeitas
-    - GAP 3 mm,0 mm & OFFSET 0 mm & REFERENCE 0,0 & SHIFT 0: Parada exata no salto sem descalibrar o sensor da TSC
+    - Cabeçalho TSPL2 blindado via core.tsc_printer (SIZE, GAP configurável,
+      OFFSET 0, SHIFT 0, SET PEEL OFF, SET CUTTER OFF, SET TEAR ON, CRLF inicial)
+      para evitar perda de configuração ou descalibração de GAP na TSC.
     """
     texto_pn = str(texto_pn).strip().replace('"', "'")
     serial = str(serial).strip().replace('"', "'")
 
-    linhas = [
-        "SIZE 104 mm,38 mm",  # Largura total física das 2 carreiras
-        "GAP 3 mm,0 mm",      # Distância real de GAP entre etiquetas
-        "OFFSET 0 mm",        # Zerar deslocamento de parada
-        "REFERENCE 0,0",      # Origem de coordenadas zerada
-        "SHIFT 0",            # Sem deslocamento vertical extra
-        "DENSITY 14",         # Intensidade alta do preto (0 a 15)
-        "SPEED 3",            # Velocidade ajustada de fusão térmica
-        "DIRECTION 1",        # Orientação horizontal legível
-        "SET TEAR ON",        # Habilita parada no picote/serrilha
-        "CLS",
+    try:
+        from core.config import obter_gap_mm
+        gap_mm = obter_gap_mm("producao")
+    except Exception:
+        gap_mm = 3.0
 
+    try:
+        from core.tsc_printer import montar_cabecalho_tspl
+        cabecalho = montar_cabecalho_tspl(
+            largura_mm=104,
+            altura_mm=38,
+            gap_mm=gap_mm,
+            density=14,
+            speed=3,
+            direction=1,
+            mirror=0,
+        )
+    except Exception:
+        cabecalho = "\r\n".join([
+            "",
+            "SIZE 104 mm,38 mm",
+            f"GAP {gap_mm:g} mm,0 mm",
+            "OFFSET 0 mm",
+            "SHIFT 0",
+            "REFERENCE 0,0",
+            "DENSITY 14",
+            "SPEED 3",
+            "DIRECTION 1,0",
+            "SET PEEL OFF",
+            "SET CUTTER OFF",
+            "SET TEAR ON",
+            "CODEPAGE 1252",
+            "CLS",
+        ]) + "\r\n"
+
+    corpo = [
         # ----------------------------------------------------
         # ETIQUETA 1: COLUNA DA ESQUERDA (X = 45 - MARGEM ALINHADA)
+        # Y=45 e Y=165 centralizam melhor na altura de 38 mm (304 dots)
+        # dando folga extra longe do GAP superior.
         # ----------------------------------------------------
         # Bloco Superior: Part Number
-        f'BARCODE 45,30,"128",40,2,0,2,2,"{texto_pn}"',
+        f'BARCODE 45,45,"128",40,2,0,2,2,"{texto_pn}"',
         # Bloco Inferior: Número de Série
-        f'BARCODE 45,150,"128",40,2,0,2,2,"{serial}"',
+        f'BARCODE 45,165,"128",40,2,0,2,2,"{serial}"',
 
         # ----------------------------------------------------
         # ETIQUETA 2: COLUNA DA DIREITA (X = 465 - MARGEM ALINHADA)
         # ----------------------------------------------------
         # Bloco Superior: Part Number
-        f'BARCODE 465,30,"128",40,2,0,2,2,"{texto_pn}"',
+        f'BARCODE 465,45,"128",40,2,0,2,2,"{texto_pn}"',
         # Bloco Inferior: Número de Série
-        f'BARCODE 465,150,"128",40,2,0,2,2,"{serial}"',
+        f'BARCODE 465,165,"128",40,2,0,2,2,"{serial}"',
 
         "PRINT 1,1",
     ]
 
-    return "\r\n".join(linhas) + "\r\n"
+    return cabecalho + "\r\n".join(corpo) + "\r\n"
 
 
 # ============================================================
@@ -371,25 +398,14 @@ gerar_etiqueta = gerar_tspl
 
 def enviar_producao_raw(tspl_str: str, ip: str = PRODUCAO_IP_PADRAO, porta: int = PRODUCAO_PORTA_PADRAO) -> bool:
     """
-    Envia o comando TSPL direto via TCP RAW.
-    Adiciona o caractere de controle EOT (\x04) e encerra a conexão TCP via SHUT_WR
-    para forçar a impressora a finalizar o job de impressão e limpar o status do visor.
+    Envia o comando TSPL direto via TCP RAW de forma limpa (sem \x04,
+    que não é TSPL2 e corrompe o SIZE do próximo job no buffer da TSC).
     """
     ip_destino = resolver_ip(ip, tipo="producao")
 
     try:
-        # Garante envio do sinal de fim de transmissão (EOT / End of Transmission)
-        if not tspl_str.endswith("\x04"):
-            tspl_str += "\x04"
-
-        dados = tspl_str.encode("cp1252", errors="replace")
-        with socket.create_connection((ip_destino, porta), timeout=10) as sock:
-            sock.sendall(dados)
-            try:
-                sock.shutdown(socket.SHUT_WR)
-            except Exception:
-                pass
-        return True
+        from core.tsc_printer import enviar_tspl
+        return enviar_tspl(tspl_str, ip=ip_destino, porta=porta, timeout=10.0)
     except Exception as e:
         raise ProducaoError(
             f"Não foi possível enviar a etiqueta de Produção para {ip_destino}:{porta}.\n\n{e}"

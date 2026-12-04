@@ -1499,17 +1499,42 @@ def gerar_etiqueta_rma(
     # Mantemos margem lateral de 40 dots.
     # ========================================================
 
+    try:
+        from core.config import obter_gap_mm
+        gap_mm = obter_gap_mm("grande")
+    except Exception:
+        gap_mm = float(GAP_MM)
+
+    try:
+        from core.tsc_printer import montar_cabecalho_tspl
+        cabecalho_tspl = montar_cabecalho_tspl(
+            largura_mm=ETIQUETA_LARGURA_MM,
+            altura_mm=ETIQUETA_ALTURA_MM,
+            gap_mm=gap_mm,
+            density=12,
+            speed=4,
+            direction=1,
+            mirror=0,
+        )
+    except Exception:
+        cabecalho_tspl = "\r\n".join([
+            "",
+            f"SIZE {ETIQUETA_LARGURA_MM} mm,{ETIQUETA_ALTURA_MM} mm",
+            f"GAP {gap_mm:g} mm,0 mm",
+            "OFFSET 0 mm",
+            "SHIFT 0",
+            "REFERENCE 0,0",
+            "DENSITY 12",
+            "SPEED 4",
+            "DIRECTION 1,0",
+            "SET PEEL OFF",
+            "SET CUTTER OFF",
+            "SET TEAR ON",
+            "CODEPAGE 1252",
+            "CLS",
+        ]) + "\r\n"
+
     linhas = [
-
-        # ----------------------------------------------------
-        # CONFIGURAÇÃO DA MÍDIA
-        # ----------------------------------------------------
-
-        "SIZE 100 mm,150 mm",
-        "GAP 2 mm,0 mm",
-        "REFERENCE 0,0",
-        "DIRECTION 1",
-        "CLS",
 
         # ====================================================
         # CABEÇALHO
@@ -1593,7 +1618,8 @@ def gerar_etiqueta_rma(
     ]
 
     resultado_tspl = (
-        "\r\n".join(
+        cabecalho_tspl
+        + "\r\n".join(
             linhas
         )
         + "\r\n"
@@ -1658,38 +1684,16 @@ def imprimir_tspl(
 
         _rma_log(
             _t0,
-            f"ANTES DE socket.create_connection -> {ip}:{porta}"
+            f"ANTES DE enviar_tspl -> {ip}:{porta}"
         )
 
-        with socket.create_connection(
-            (
-                ip,
-                porta,
-            ),
-            timeout=10,
-        ) as conexao:
+        from core.tsc_printer import enviar_tspl
+        enviar_tspl(tspl, ip=ip, porta=porta, timeout=10.0)
 
-            _rma_log(
-                _t0,
-                "DEPOIS DE socket.create_connection"
-            )
-
-            _rma_log(
-                _t0,
-                "ANTES DE conexao.sendall"
-            )
-
-            conexao.sendall(
-                tspl.encode(
-                    "cp1252",
-                    errors="replace",
-                )
-            )
-
-            _rma_log(
-                _t0,
-                "DEPOIS DE conexao.sendall — ENVIO CONCLUÍDO"
-            )
+        _rma_log(
+            _t0,
+            "DEPOIS DE enviar_tspl — ENVIO CONCLUÍDO"
+        )
 
     except Exception as erro:
 

@@ -4,7 +4,7 @@ PRINTER ASSISTANT - VERSION METADATA
 ============================================================
 """
 
-__version__ = "v1.1.0-beta"
+__version__ = "v1.2.0-beta"
 APP_NAME = "Printer Assistant"
 APP_TITLE = f"{APP_NAME} - {__version__}"
 

@@ -392,31 +392,44 @@ def gerar_etiqueta_ativo(
         )
     )
 
-    tspl = ""
-
     # ========================================================
-    # CONFIGURAÇÃO DA ETIQUETA
+    # CONFIGURAÇÃO DA ETIQUETA (CABEÇALHO TSPL2 BLINDADO)
     # ========================================================
 
-    tspl += (
-        "SIZE 100 mm,150 mm\r\n"
-    )
+    try:
+        from core.config import obter_gap_mm
+        gap_mm = obter_gap_mm("grande")
+    except Exception:
+        gap_mm = 2.0
 
-    tspl += (
-        "GAP 2 mm,0 mm\r\n"
-    )
-
-    tspl += (
-        "REFERENCE 0,0\r\n"
-    )
-
-    tspl += (
-        "CODEPAGE 1252\r\n"
-    )
-
-    tspl += (
-        "CLS\r\n"
-    )
+    try:
+        from core.tsc_printer import montar_cabecalho_tspl
+        tspl = montar_cabecalho_tspl(
+            largura_mm=100,
+            altura_mm=150,
+            gap_mm=gap_mm,
+            density=12,
+            speed=4,
+            direction=1,
+            mirror=0,
+        )
+    except Exception:
+        tspl = (
+            "\r\n"
+            "SIZE 100 mm,150 mm\r\n"
+            f"GAP {gap_mm:g} mm,0 mm\r\n"
+            "OFFSET 0 mm\r\n"
+            "SHIFT 0\r\n"
+            "REFERENCE 0,0\r\n"
+            "DENSITY 12\r\n"
+            "SPEED 4\r\n"
+            "DIRECTION 1,0\r\n"
+            "SET PEEL OFF\r\n"
+            "SET CUTTER OFF\r\n"
+            "SET TEAR ON\r\n"
+            "CODEPAGE 1252\r\n"
+            "CLS\r\n"
+        )
 
     # ========================================================
     # TÍTULO
@@ -529,7 +542,7 @@ def gerar_etiqueta_ativo(
     # ========================================================
 
     tspl += (
-        "PRINT 1\r\n"
+        "PRINT 1,1\r\n"
     )
 
     return tspl.encode(
@@ -559,7 +572,7 @@ def enviar_tsc(
             "A etiqueta gerada está vazia."
         )
 
-    ip = resolver_ip(ip, tipo="relatorio")
+    ip = resolver_ip(ip, tipo="ativo")
 
     if not ip:
 
@@ -568,21 +581,9 @@ def enviar_tsc(
         )
 
     try:
-
-        with socket.create_connection(
-            (
-                ip,
-                porta,
-            ),
-            timeout=10,
-        ) as sock:
-
-            sock.sendall(
-                dados
-            )
-
-    except OSError as erro:
-
+        from core.tsc_printer import enviar_tspl
+        enviar_tspl(dados, ip=ip, porta=porta, timeout=10.0)
+    except Exception as erro:
         raise AtivoReportError(
             "Não foi possível enviar a etiqueta "
             f"para a TSC {ip}:{porta}.\n\n"
@@ -658,7 +659,7 @@ class ReportAtivo(BaseReport):
             dados_tspl
         )
 
-        dest_ip = resolver_ip(IMPRESSORA_TSC, tipo="relatorio")
+        dest_ip = resolver_ip(IMPRESSORA_TSC, tipo="ativo")
 
         return {
             "sucesso": True,

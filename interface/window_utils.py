@@ -210,12 +210,13 @@ def instalar_protecao_alt_tab(root):
     root.bind("<Activate>", _agendar_restauracao, add="+")
 
 
-def configurar_modal(janela, parent, modal=True):
+def configurar_modal(janela, parent, modal=True, fechar_com_esc=True):
     """
     Configura corretamente um Toplevel no Windows:
       - transient() sempre apontando para parent.winfo_toplevel() (nunca um Frame);
       - garante que a janela mãe esteja restaurada/visível;
       - grab_set() opcional com liberação garantida ao fechar;
+      - fecha com a tecla ESC (apenas janelas secundárias Toplevel, nunca a principal);
       - se o usuário clicar na janela principal ou voltar via Alt+Tab,
         restaura o modal corretamente em vez de travar o aplicativo.
     """
@@ -238,6 +239,22 @@ def configurar_modal(janela, parent, modal=True):
             janela.grab_set()
         except tk.TclError:
             pass
+
+    if fechar_com_esc and isinstance(janela, tk.Toplevel):
+        def _fechar_por_esc(event=None):
+            try:
+                if not janela.winfo_exists():
+                    return "break"
+                cancelar = getattr(janela, "_cancelar", None)
+                if callable(cancelar):
+                    cancelar()
+                else:
+                    janela.destroy()
+            except tk.TclError:
+                pass
+            return "break"
+
+        janela.bind("<Escape>", _fechar_por_esc)
 
     def _ao_destruir(event=None):
         if event is not None and event.widget is not janela:

@@ -126,14 +126,14 @@ class PrinterView(ttk.Frame):
             "PrinterView.Title.TLabel",
             background=self.COR_FUNDO,
             foreground=self.COR_TEXTO,
-            font=("Segoe UI", 18, "bold"),
+            font=("Segoe UI", 15, "bold"),
         )
 
         style.configure(
             "PrinterView.Model.TLabel",
             background=self.COR_FUNDO,
             foreground=self.COR_TEXTO,
-            font=("Segoe UI", 12, "bold"),
+            font=("Segoe UI", 11, "bold"),
         )
 
         style.configure(
@@ -210,8 +210,8 @@ class PrinterView(ttk.Frame):
             bordercolor="#3a434a",
             lightcolor="#20262b",
             darkcolor="#20262b",
-            padding=7,
-            font=("Segoe UI", 9, "bold"),
+            padding=(6, 4),
+            font=("Segoe UI", 8, "bold"),
         )
 
         style.map(
@@ -230,8 +230,8 @@ class PrinterView(ttk.Frame):
             bordercolor="#4a6875",
             lightcolor="#26333a",
             darkcolor="#26333a",
-            padding=7,
-            font=("Segoe UI", 9, "bold"),
+            padding=(6, 4),
+            font=("Segoe UI", 8, "bold"),
         )
 
         style.map(
@@ -253,8 +253,8 @@ class PrinterView(ttk.Frame):
             bordercolor="#4fc3f7",
             lightcolor="#315b73",
             darkcolor="#315b73",
-            padding=7,
-            font=("Segoe UI", 9, "bold"),
+            padding=(6, 4),
+            font=("Segoe UI", 8, "bold"),
         )
 
         style.map(
@@ -476,8 +476,8 @@ class PrinterView(ttk.Frame):
             row=0,
             column=0,
             sticky="ew",
-            padx=18,
-            pady=(14, 10),
+            padx=12,
+            pady=(6, 6),
         )
 
         header.columnconfigure(
@@ -544,7 +544,7 @@ class PrinterView(ttk.Frame):
         identificacao = ttk.LabelFrame(
             self,
             text=" IDENTIFICAÇÃO ",
-            padding=10,
+            padding=8,
             style="PrinterView.TLabelframe",
         )
 
@@ -552,8 +552,8 @@ class PrinterView(ttk.Frame):
             row=1,
             column=0,
             sticky="ew",
-            padx=18,
-            pady=(0, 10),
+            padx=12,
+            pady=(0, 8),
         )
 
         for coluna in range(4):
@@ -626,7 +626,7 @@ class PrinterView(ttk.Frame):
             row=2,
             column=0,
             sticky="nsew",
-            padx=18,
+            padx=12,
         )
 
         principal.columnconfigure(
@@ -883,7 +883,7 @@ class PrinterView(ttk.Frame):
 
         self.btn_demonstracao = ttk.Button(
             self.reports_frame,
-            text="DEMONSTRAÇÃO",
+            text="DEMONSTRAÇÃO (F6)",
             command=self._clicar_demonstracao,
             style="PrinterView.Report.TButton",
         )
@@ -931,6 +931,24 @@ class PrinterView(ttk.Frame):
             pady=3,
         )
 
+        # ====================================================
+        # ETIQUETA DE DESTINO (TRELLO)
+        # ====================================================
+
+        self.btn_etiqueta_destino = ttk.Button(
+            self.reports_frame,
+            text="ETIQUETA DESTINO",
+            command=self._abrir_etiqueta_destino,
+            style="PrinterView.Producao.TButton",
+        )
+
+        self.btn_etiqueta_destino.grid(
+            row=6,
+            column=0,
+            sticky="ew",
+            pady=3,
+        )
+
         # ----------------------------------------------------
         # RODAPÉ
         # ----------------------------------------------------
@@ -944,8 +962,8 @@ class PrinterView(ttk.Frame):
             row=3,
             column=0,
             sticky="ew",
-            padx=18,
-            pady=(10, 14),
+            padx=12,
+            pady=(8, 6),
         )
 
         footer.columnconfigure(
@@ -993,7 +1011,7 @@ class PrinterView(ttk.Frame):
 
         self.btn_atualizar = ttk.Button(
             botoes,
-            text="Atualizar",
+            text="Atualizar (F5)",
             command=self._clicar_atualizar,
             style="PrinterView.TButton",
         )
@@ -3328,6 +3346,8 @@ class PrinterView(ttk.Frame):
     # ========================================================
 
     def _clicar_demonstracao(self):
+        if str(self.btn_demonstracao.cget("state")) == "disabled":
+            return
         self.btn_demonstracao.config(text="Enviando...", state="disabled")
         self.update_idletasks()
 
@@ -3345,7 +3365,7 @@ class PrinterView(ttk.Frame):
                         "Página de demonstração enviada para a impressora com sucesso!", 
                         parent=self
                     )
-                    self.btn_demonstracao.config(text="DEMONSTRAÇÃO", state="normal")
+                    self.btn_demonstracao.config(text="DEMONSTRAÇÃO (F6)", state="normal")
                 
                 if self.winfo_exists():
                     self.after(0, sucesso)
@@ -3357,7 +3377,7 @@ class PrinterView(ttk.Frame):
                         f"Falha ao enviar a demonstração para a impressora:\n\n{e}", 
                         parent=self
                     )
-                    self.btn_demonstracao.config(text="DEMONSTRAÇÃO", state="normal")
+                    self.btn_demonstracao.config(text="DEMONSTRAÇÃO (F6)", state="normal")
                 
                 if self.winfo_exists():
                     self.after(0, erro)
@@ -4443,9 +4463,11 @@ class PrinterView(ttk.Frame):
         botoes_topo = tk.Frame(frame, background=self.COR_FUNDO)
         botoes_topo.pack(fill="x", pady=(0, 6))
 
-        btn_atualizar_coleta = ttk.Button(botoes_topo, text="🔄 Atualizar Coleta", style="PrinterView.TButton")
+        btn_atualizar_coleta = ttk.Button(botoes_topo, text="🔄 Atualizar Coleta (F5)", style="PrinterView.TButton")
 
         def carregar_dados_impressora():
+            if str(btn_atualizar_coleta.cget("state")) == "disabled":
+                return
             btn_atualizar_coleta.config(text="Atualizando...", state="disabled")
             lbl_status.config(foreground=self.COR_ATENCAO, text="Coletando PJL + SYSDEBUG + SNMP... aguarde.")
             dialogo.update_idletasks()
@@ -4480,7 +4502,7 @@ class PrinterView(ttk.Frame):
                         coleta_confirmada = True
                         _extrair_dados_suprimentos()
                         _ao_mudar_tipo()
-                        btn_atualizar_coleta.config(text="🔄 Atualizar Coleta", state="normal")
+                        btn_atualizar_coleta.config(text="🔄 Atualizar Coleta (F5)", state="normal")
                         _avaliar_validacao()
 
                     if self.winfo_exists():
@@ -4491,7 +4513,7 @@ class PrinterView(ttk.Frame):
                         if not dialogo.winfo_exists():
                             return
                         lbl_status.config(foreground=self.COR_OFFLINE, text="Erro ao atualizar coleta.")
-                        btn_atualizar_coleta.config(text="🔄 Atualizar Coleta", state="normal")
+                        btn_atualizar_coleta.config(text="🔄 Atualizar Coleta (F5)", state="normal")
                         messagebox.showerror("Erro", f"Falha na atualização:\n{erro}", parent=dialogo)
 
                     if self.winfo_exists():
@@ -4501,10 +4523,13 @@ class PrinterView(ttk.Frame):
 
         btn_atualizar_coleta.config(command=carregar_dados_impressora)
         btn_atualizar_coleta.pack(side="left")
+        dialogo.bind("<F5>", lambda e: (carregar_dados_impressora(), "break")[1])
 
-        btn_demonstracao = ttk.Button(botoes_topo, text="Demonstração", style="PrinterView.TButton")
+        btn_demonstracao = ttk.Button(botoes_topo, text="Demonstração (F6)", style="PrinterView.TButton")
 
         def acionar_demonstracao_producao():
+            if str(btn_demonstracao.cget("state")) == "disabled":
+                return
             btn_demonstracao.config(text="Enviando...", state="disabled")
             dialogo.update_idletasks()
 
@@ -4514,13 +4539,13 @@ class PrinterView(ttk.Frame):
                     imprimir_relatorio_demonstracao(device=self.device)
                     def sucesso():
                         messagebox.showinfo("Demonstração", "Página de demonstração enviada para a impressora com sucesso!", parent=dialogo)
-                        btn_demonstracao.config(text="Demonstração", state="normal")
+                        btn_demonstracao.config(text="Demonstração (F6)", state="normal")
                     if dialogo.winfo_exists():
                         dialogo.after(0, sucesso)
                 except Exception as e:
                     def erro():
                         messagebox.showerror("Erro", f"Falha ao enviar a demonstração para a impressora:\n\n{e}", parent=dialogo)
-                        btn_demonstracao.config(text="Demonstração", state="normal")
+                        btn_demonstracao.config(text="Demonstração (F6)", state="normal")
                     if dialogo.winfo_exists():
                         dialogo.after(0, erro)
 
@@ -4528,6 +4553,48 @@ class PrinterView(ttk.Frame):
 
         btn_demonstracao.config(command=acionar_demonstracao_producao)
         btn_demonstracao.pack(side="right")
+        dialogo.bind("<F6>", lambda e: (acionar_demonstracao_producao(), "break")[1])
+
+        btn_calibrar_prod = ttk.Button(botoes_topo, text="📐 Calibrar GAP", style="PrinterView.TButton")
+
+        def acionar_calibrar_prod():
+            if not messagebox.askyesno(
+                "Calibrar GAP — Produção",
+                f"Enviar calibração de GAP (50×38 mm, 2 colunas) para a TSC {tsc_ip}:{tsc_porta}?\n\n"
+                "A impressora avançará 2 a 3 etiquetas para recalibrar o sensor.",
+                parent=dialogo,
+            ):
+                return
+            btn_calibrar_prod.config(text="Calibrando...", state="disabled")
+            dialogo.update_idletasks()
+
+            def tarefa_calibrar():
+                try:
+                    from core.tsc_printer import calibrar_gap_perfil
+                    info = calibrar_gap_perfil("producao", ip_override=tsc_ip)
+                    def ok():
+                        if dialogo.winfo_exists():
+                            btn_calibrar_prod.config(text="📐 Calibrar GAP", state="normal")
+                            messagebox.showinfo(
+                                "Calibração Enviada",
+                                f"Calibração de GAP enviada com sucesso para {info['ip']}:9100\n"
+                                f"({info['largura_mm']}×{info['altura_mm']} mm • GAP {info['gap_mm']:g} mm).",
+                                parent=dialogo,
+                            )
+                    if dialogo.winfo_exists():
+                        dialogo.after(0, ok)
+                except Exception as err:
+                    def falha():
+                        if dialogo.winfo_exists():
+                            btn_calibrar_prod.config(text="📐 Calibrar GAP", state="normal")
+                            messagebox.showerror("Erro de Calibração", str(err), parent=dialogo)
+                    if dialogo.winfo_exists():
+                        dialogo.after(0, falha)
+
+            threading.Thread(target=tarefa_calibrar, daemon=True).start()
+
+        btn_calibrar_prod.config(command=acionar_calibrar_prod)
+        btn_calibrar_prod.pack(side="right", padx=(0, 6))
 
         botoes_rodape = tk.Frame(frame, background=self.COR_FUNDO)
         botoes_rodape.pack(fill="x", side="bottom", pady=(4, 0))
@@ -4622,6 +4689,26 @@ class PrinterView(ttk.Frame):
         # Inicializa campos e avalia verificações no estado inicial (coleta_confirmada = False)
         _ao_mudar_tipo()
         _avaliar_validacao()
+
+    # ========================================================
+    # ETIQUETA DE DESTINO (TRELLO)
+    # ========================================================
+
+    def _abrir_etiqueta_destino(self):
+        from interface.destino_dialog import DestinoDialog
+
+        modelo = ""
+        if self.device is not None:
+            try:
+                dados = self.device.to_dict() if hasattr(self.device, "to_dict") else {}
+                ident = dados.get("identificacao", {}) or {}
+                modelo = str(ident.get("modelo") or "").strip()
+                if modelo.lower() in ("desconhecido", "none"):
+                    modelo = ""
+            except Exception:
+                modelo = ""
+
+        DestinoDialog(self, modelo_inicial=modelo)
 
     # ========================================================
     # ATUALIZAR

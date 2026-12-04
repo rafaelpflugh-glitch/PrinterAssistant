@@ -12,12 +12,15 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 CONFIG_FILE = BASE_DIR / "config.json"
+TRELLO_SECRET_FILE = BASE_DIR / "trello_secret.json"
+_CHAVES_SECRETAS_TRELLO = ("trello_api_key", "trello_token")
 
 CONFIG_PADRAO = {
-    # 1. Produção (Consumíveis 50x38mm)
+    # 1. Produção (Consumíveis 50x38mm - 2 colunas)
     "producao_ip_padrao": "192.168.14.111",
     "producao_ip_excecao": "192.168.14.151",
     "producao_usar_excecao": True,  # Ativo por padrão se a .111 estiver desligada na bancada
+    "producao_gap_mm": 3.0,
 
     # 2. RMA / UST (Unidade de Imagem 100x150mm)
     "rma_ip_padrao": "192.168.14.151",
@@ -29,11 +32,23 @@ CONFIG_PADRAO = {
     "ativo_ip_excecao": "192.168.14.151",
     "ativo_usar_excecao": False,
 
-    # 4. Histórico de IPs manuais
+    # 4. Etiqueta de Destino (150x100mm paisagem na Etiqueta Grande)
+    "destino_ip_padrao": "192.168.14.151",
+    "destino_ip_excecao": "192.168.14.111",
+    "destino_usar_excecao": False,
+    "grande_gap_mm": 2.0,
+
+    # 5. Histórico de IPs manuais
     "ips_recentes": [],
 
-    # 5. Base de Dados Unificada de Part Numbers (Gestor CPA na rede W:)
+    # 6. Base de Dados Unificada de Part Numbers (Gestor CPA na rede W:)
     "caminho_base_pn": r"W:\TEC\Banco de Dados_Gestor de Part Number",
+
+    # 7. Integração Trello (Etiqueta de Destino)
+    "trello_api_key": "",
+    "trello_token": "",
+    "trello_board_id": "CXoYkSd2",
+    "trello_lista_padrao": "Pronto Aguardando Log./Emissão de Nota",
 }
 
 def carregar_ips_recentes():
@@ -61,31 +76,112 @@ def salvar_ip_recente(ip):
     config["ips_recentes"] = recentes[:15]
     salvar_config(config)
 
+def _carregar_segredos_trello():
+    """Lê credenciais sensíveis do Trello do arquivo local ignorado pelo Git."""
+    if not TRELLO_SECRET_FILE.exists():
+        return {}
+    try:
+        with open(TRELLO_SECRET_FILE, "r", encoding="utf-8") as f:
+            dados = json.load(f)
+            if isinstance(dados, dict):
+                return {k: str(dados.get(k) or "").strip() for k in _CHAVES_SECRETAS_TRELLO}
+    except Exception as e:
+        print(f"[CONFIG] Erro ao ler trello_secret.json: {e}")
+    return {}
+
+
+def _salvar_segredos_trello(segredos):
+    """Grava API Key e Token do Trello exclusivamente em trello_secret.json."""
+    try:
+        payload = {k: str(segredos.get(k) or "").strip() for k in _CHAVES_SECRETAS_TRELLO}
+        with open(TRELLO_SECRET_FILE, "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=4, ensure_ascii=False)
+        return True
+    except Exception as e:
+        print(f"[CONFIG] Erro ao salvar trello_secret.json: {e}")
+        return False
+
+
 def carregar_config():
-    """Lê as configurações salvas do arquivo config.json."""
+    """Lê as configurações salvas de config.json + credenciais locais de trello_secret.json."""
     if not CONFIG_FILE.exists():
         salvar_config(CONFIG_PADRAO)
-        return CONFIG_PADRAO.copy()
-    
+        config = CONFIG_PADRAO.copy()
+        config.update(_carregar_segredos_trello())
+        return config
+
     try:
         with open(CONFIG_FILE, "r", encoding="utf-8") as f:
             dados = json.load(f)
-            config = CONFIG_PADRAO.copy()
-            config.update(dados)
-            return config
+        config = CONFIG_PADRAO.copy()
+        config.update(dados)
+
+        # Migração automática: se houver segredos antigos no config.json, move para trello_secret.json
+        segredos_no_config = {
+            k: str(dados.get(k) or "").strip()
+            for k in _CHAVES_SECRETAS_TRELLO
+            if str(dados.get(k) or "").strip()
+        }
+        segredos_arquivo = _carregar_segredos_trello()
+        for k, v in segredos_arquivo.items():
+            if v:
+                config[k] = v
+
+        if segredos_no_config:
+            combinados = {
+                k: config.get(k) or segredos_no_config.get(k, "")
+                for k in _CHAVES_SECRETAS_TRELLO
+            }
+            if _salvar_segredos_trello(combinados):
+                config.update(combinados)
+                salvar_config(config)
+
+        return config
     except Exception as e:
         print(f"[CONFIG] Erro ao ler config.json: {e}")
-        return CONFIG_PADRAO.copy()
+        config = CONFIG_PADRAO.copy()
+        config.update(_carregar_segredos_trello())
+        return config
+
 
 def salvar_config(config):
-    """Grava as alterações no arquivo config.json."""
+    """Grava configurações em config.json mantendo credenciais do Trello isoladas em trello_secret.json."""
     try:
+        copia_publica = dict(config)
+        segredos = {k: str(copia_publica.get(k) or "").strip() for k in _CHAVES_SECRETAS_TRELLO}
+
+        # Nunca grava API Key nem Token dentro do config.json versionado
+        for k in _CHAVES_SECRETAS_TRELLO:
+            copia_publica[k] = ""
+
+        if any(segredos.values()) or TRELLO_SECRET_FILE.exists():
+            _salvar_segredos_trello(segredos)
+
         with open(CONFIG_FILE, "w", encoding="utf-8") as f:
-            json.dump(config, f, indent=4, ensure_ascii=False)
+            json.dump(copia_publica, f, indent=4, ensure_ascii=False)
         return True
     except Exception as e:
         print(f"[CONFIG] Erro ao salvar config.json: {e}")
         return False
+
+def obter_gap_mm(categoria="producao"):
+    """Retorna o GAP configurado em milímetros para 'producao' (50x38) ou 'grande' (100x150)."""
+    config = carregar_config()
+    cat = str(categoria or "producao").lower().strip()
+    if cat in ("producao", "consumiveis", "pequena", "50x38"):
+        padrao = 3.0
+        chave = "producao_gap_mm"
+    else:
+        padrao = 2.0
+        chave = "grande_gap_mm"
+    try:
+        val = float(str(config.get(chave, padrao)).replace(",", "."))
+        if 0.5 <= val <= 15.0:
+            return val
+    except (TypeError, ValueError):
+        pass
+    return padrao
+
 
 def resolver_ip(ip_solicitado=None, tipo="producao"):
     """
@@ -109,11 +205,17 @@ def resolver_ip(ip_solicitado=None, tipo="producao"):
             return config.get("rma_ip_excecao") or "192.168.14.151"
         return config.get("rma_ip_padrao") or "192.168.14.151"
 
-    # Roteamento 3: Ativo Patrimonial
-    if tipo_limpo in ("ativo", "patrimonio"):
+    # Roteamento 3: Ativo Patrimonial (inclui alias legado 'relatorio')
+    if tipo_limpo in ("ativo", "patrimonio", "relatorio"):
         if config.get("ativo_usar_excecao", False):
             return config.get("ativo_ip_excecao") or "192.168.14.151"
         return config.get("ativo_ip_padrao") or "192.168.14.151"
+
+    # Roteamento 4: Etiqueta de Destino (150x100mm paisagem)
+    if tipo_limpo in ("destino", "etiqueta_destino", "envio", "trello"):
+        if config.get("destino_usar_excecao", False):
+            return config.get("destino_ip_excecao") or "192.168.14.111"
+        return config.get("destino_ip_padrao") or config.get("ativo_ip_padrao") or "192.168.14.151"
 
     # Interceptação de segurança para código legado chamando o IP .111 diretamente
     if ip_solicitado == "192.168.14.111" and config.get("producao_usar_excecao", False):

@@ -443,9 +443,11 @@ if "%ERRORLEVEL%"=="0" (
 )
 
 :APPLY
-REM Backup de config.json (raiz e _internal se existirem)
+REM Backup de config.json e trello_secret.json (raiz e _internal se existirem)
 if exist "%DST%\\config.json" copy /Y "%DST%\\config.json" "%TMP%\\config_root.bak" >NUL
 if exist "%DST%\\_internal\\config.json" copy /Y "%DST%\\_internal\\config.json" "%TMP%\\config_int.bak" >NUL
+if exist "%DST%\\trello_secret.json" copy /Y "%DST%\\trello_secret.json" "%TMP%\\trello_root.bak" >NUL
+if exist "%DST%\\_internal\\trello_secret.json" copy /Y "%DST%\\_internal\\trello_secret.json" "%TMP%\\trello_int.bak" >NUL
 
 REM Copia arquivos novos preservando logs/relatorios existentes
 robocopy "%SRC%" "%DST%" /E /R:4 /W:1 /NFL /NDL /NJH /NJS /NC /NS >NUL
@@ -453,6 +455,8 @@ robocopy "%SRC%" "%DST%" /E /R:4 /W:1 /NFL /NDL /NJH /NJS /NC /NS >NUL
 REM Restaura configuracoes do tecnico
 if exist "%TMP%\\config_root.bak" copy /Y "%TMP%\\config_root.bak" "%DST%\\config.json" >NUL
 if exist "%TMP%\\config_int.bak" copy /Y "%TMP%\\config_int.bak" "%DST%\\_internal\\config.json" >NUL
+if exist "%TMP%\\trello_root.bak" copy /Y "%TMP%\\trello_root.bak" "%DST%\\trello_secret.json" >NUL
+if exist "%TMP%\\trello_int.bak" copy /Y "%TMP%\\trello_int.bak" "%DST%\\_internal\\trello_secret.json" >NUL
 
 REM Reabre o Printer Assistant atualizado
 if exist "%EXE%" start "" "%EXE%"
