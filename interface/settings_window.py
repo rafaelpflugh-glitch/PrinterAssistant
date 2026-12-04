@@ -83,26 +83,31 @@ class SettingsWindow(tk.Toplevel):
 
         # 1. Produção
         grp_prod = ttk.LabelFrame(
-            aba, text=" 1. Etiquetadora de Produção (50×38 mm — 2 colunas) ", padding=8
+            aba, text=" 1. Etiquetadora de Produção (50×30 mm — 2 colunas) ", padding=8
         )
         grp_prod.pack(fill="x", pady=(0, 8))
 
         g1 = ttk.Frame(grp_prod)
         g1.pack(fill="x")
         ttk.Label(g1, text="IP Padrão:").grid(row=0, column=0, sticky="w", pady=2)
-        self.entry_prod_padrao = ttk.Entry(g1, width=15)
-        self.entry_prod_padrao.grid(row=0, column=1, sticky="w", padx=(4, 12))
+        self.entry_prod_padrao = ttk.Entry(g1, width=14)
+        self.entry_prod_padrao.grid(row=0, column=1, sticky="w", padx=(4, 10))
         self.entry_prod_padrao.insert(0, self.config_data.get("producao_ip_padrao", "192.168.14.111"))
 
         ttk.Label(g1, text="IP Exceção:").grid(row=0, column=2, sticky="w")
-        self.entry_prod_excecao = ttk.Entry(g1, width=15)
-        self.entry_prod_excecao.grid(row=0, column=3, sticky="w", padx=(4, 12))
+        self.entry_prod_excecao = ttk.Entry(g1, width=14)
+        self.entry_prod_excecao.grid(row=0, column=3, sticky="w", padx=(4, 10))
         self.entry_prod_excecao.insert(0, self.config_data.get("producao_ip_excecao", "192.168.14.151"))
 
-        ttk.Label(g1, text="GAP (mm):").grid(row=0, column=4, sticky="w")
-        self.entry_prod_gap = ttk.Entry(g1, width=6)
-        self.entry_prod_gap.grid(row=0, column=5, sticky="w", padx=(4, 0))
-        self.entry_prod_gap.insert(0, f"{float(self.config_data.get('producao_gap_mm', 3.0)):g}")
+        ttk.Label(g1, text="Alt (mm):").grid(row=0, column=4, sticky="w")
+        self.entry_prod_altura = ttk.Entry(g1, width=5)
+        self.entry_prod_altura.grid(row=0, column=5, sticky="w", padx=(3, 8))
+        self.entry_prod_altura.insert(0, f"{float(self.config_data.get('producao_altura_mm', 30.0)):g}")
+
+        ttk.Label(g1, text="GAP:").grid(row=0, column=6, sticky="w")
+        self.entry_prod_gap = ttk.Entry(g1, width=5)
+        self.entry_prod_gap.grid(row=0, column=7, sticky="w", padx=(3, 0))
+        self.entry_prod_gap.insert(0, f"{float(self.config_data.get('producao_gap_mm', 2.5)):g}")
 
         self.var_prod_excecao = tk.BooleanVar(value=self.config_data.get("producao_usar_excecao", False))
         ttk.Checkbutton(
@@ -199,12 +204,12 @@ class SettingsWindow(tk.Toplevel):
         alvo_row.pack(fill="x", pady=(0, 8))
 
         ttk.Label(alvo_row, text="Etiquetadora alvo:").pack(side="left", padx=(0, 8))
-        self.var_alvo_tsc = tk.StringVar(value="Produção (50×38 mm — 2 colunas)")
+        self.var_alvo_tsc = tk.StringVar(value="Produção (50×30 mm — 2 colunas)")
         ttk.Combobox(
             alvo_row,
             textvariable=self.var_alvo_tsc,
             values=[
-                "Produção (50×38 mm — 2 colunas)",
+                "Produção (50×30 mm — 2 colunas)",
                 "Etiqueta Grande (100×150 mm)",
             ],
             state="readonly",
@@ -237,10 +242,14 @@ class SettingsWindow(tk.Toplevel):
                 else self.entry_prod_padrao.get().strip()
             )
             try:
+                alt = float(self.entry_prod_altura.get().strip().replace(",", "."))
+            except ValueError:
+                alt = 30.0
+            try:
                 gap = float(self.entry_prod_gap.get().strip().replace(",", "."))
             except ValueError:
-                gap = 3.0
-            return ip, 104, 38, gap, "Produção"
+                gap = 2.5
+            return ip, 104, alt, gap, "Produção"
         else:
             ip = (
                 self.entry_dest_excecao.get().strip()
@@ -513,19 +522,21 @@ class SettingsWindow(tk.Toplevel):
             return
 
         try:
+            prod_alt = float(self.entry_prod_altura.get().strip().replace(",", "."))
             prod_gap = float(self.entry_prod_gap.get().strip().replace(",", "."))
             grande_gap = float(self.entry_grande_gap.get().strip().replace(",", "."))
-            if not (0.5 <= prod_gap <= 15.0 and 0.5 <= grande_gap <= 15.0):
+            if not (15.0 <= prod_alt <= 80.0 and 0.5 <= prod_gap <= 15.0 and 0.5 <= grande_gap <= 15.0):
                 raise ValueError("Fora do intervalo")
         except ValueError:
             messagebox.showwarning(
-                "Aviso", "Informe valores válidos de GAP em milímetros (entre 0.5 e 15 mm).", parent=self
+                "Aviso", "Informe valores válidos para Altura (15–80 mm) e GAP (0.5–15 mm).", parent=self
             )
             return
 
         self.config_data["producao_ip_padrao"] = prod_p
         self.config_data["producao_ip_excecao"] = prod_e
         self.config_data["producao_usar_excecao"] = self.var_prod_excecao.get()
+        self.config_data["producao_altura_mm"] = prod_alt
         self.config_data["producao_gap_mm"] = prod_gap
 
         self.config_data["rma_ip_padrao"] = rma_p

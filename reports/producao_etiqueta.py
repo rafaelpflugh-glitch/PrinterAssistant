@@ -273,9 +273,12 @@ def obter_part_number(modelo: str, tipo: str, fabricante: str) -> str:
 
 def gerar_tspl_producao(texto_pn: str, serial: str) -> str:
     """
-    Gera o código TSPL para rolo de 2 colunas (104mm total x 38mm altura):
+    Gera o código TSPL para rolo de 2 colunas (104mm total x 30mm altura padrão):
     - Coluna Esquerda: X = 45 (Margem perfeitamente alinhada com a direita)
     - Coluna Direita: X = 465 (Margem direita ajustada)
+    - Altura configurável via config.json (padrão 30 mm = 240 dots, com
+      códigos centralizados em Y=28 e Y=136; se configurado 38 mm, ajusta
+      proporcionalmente para Y=48 e Y=168).
     - Cabeçalho TSPL2 blindado via core.tsc_printer (SIZE, GAP configurável,
       OFFSET 0, SHIFT 0, SET PEEL OFF, SET CUTTER OFF, SET TEAR ON, CRLF inicial)
       para evitar perda de configuração ou descalibração de GAP na TSC.
@@ -284,16 +287,18 @@ def gerar_tspl_producao(texto_pn: str, serial: str) -> str:
     serial = str(serial).strip().replace('"', "'")
 
     try:
-        from core.config import obter_gap_mm
+        from core.config import obter_gap_mm, obter_altura_producao_mm
         gap_mm = obter_gap_mm("producao")
+        altura_mm = obter_altura_producao_mm()
     except Exception:
-        gap_mm = 3.0
+        gap_mm = 2.5
+        altura_mm = 30.0
 
     try:
         from core.tsc_printer import montar_cabecalho_tspl
         cabecalho = montar_cabecalho_tspl(
             largura_mm=104,
-            altura_mm=38,
+            altura_mm=altura_mm,
             gap_mm=gap_mm,
             density=14,
             speed=3,
@@ -303,7 +308,7 @@ def gerar_tspl_producao(texto_pn: str, serial: str) -> str:
     except Exception:
         cabecalho = "\r\n".join([
             "",
-            "SIZE 104 mm,38 mm",
+            f"SIZE 104 mm,{altura_mm:g} mm",
             f"GAP {gap_mm:g} mm,0 mm",
             "OFFSET 0 mm",
             "SHIFT 0",
@@ -318,24 +323,30 @@ def gerar_tspl_producao(texto_pn: str, serial: str) -> str:
             "CLS",
         ]) + "\r\n"
 
+    # Centralização vertical automática conforme a altura real da etiqueta
+    # 30 mm (240 dots): Y1=28, Y2=136 (margens ~3.5 mm topo / ~5 mm base)
+    # 38 mm (304 dots): Y1=50, Y2=170
+    if altura_mm >= 35.0:
+        y1, y2 = 50, 170
+    else:
+        y1, y2 = 28, 136
+
     corpo = [
         # ----------------------------------------------------
         # ETIQUETA 1: COLUNA DA ESQUERDA (X = 45 - MARGEM ALINHADA)
-        # Y=45 e Y=165 centralizam melhor na altura de 38 mm (304 dots)
-        # dando folga extra longe do GAP superior.
         # ----------------------------------------------------
         # Bloco Superior: Part Number
-        f'BARCODE 45,45,"128",40,2,0,2,2,"{texto_pn}"',
+        f'BARCODE 45,{y1},"128",40,2,0,2,2,"{texto_pn}"',
         # Bloco Inferior: Número de Série
-        f'BARCODE 45,165,"128",40,2,0,2,2,"{serial}"',
+        f'BARCODE 45,{y2},"128",40,2,0,2,2,"{serial}"',
 
         # ----------------------------------------------------
         # ETIQUETA 2: COLUNA DA DIREITA (X = 465 - MARGEM ALINHADA)
         # ----------------------------------------------------
         # Bloco Superior: Part Number
-        f'BARCODE 465,45,"128",40,2,0,2,2,"{texto_pn}"',
+        f'BARCODE 465,{y1},"128",40,2,0,2,2,"{texto_pn}"',
         # Bloco Inferior: Número de Série
-        f'BARCODE 465,165,"128",40,2,0,2,2,"{serial}"',
+        f'BARCODE 465,{y2},"128",40,2,0,2,2,"{serial}"',
 
         "PRINT 1,1",
     ]

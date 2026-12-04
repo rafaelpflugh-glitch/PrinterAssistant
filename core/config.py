@@ -16,11 +16,12 @@ TRELLO_SECRET_FILE = BASE_DIR / "trello_secret.json"
 _CHAVES_SECRETAS_TRELLO = ("trello_api_key", "trello_token")
 
 CONFIG_PADRAO = {
-    # 1. Produção (Consumíveis 50x38mm - 2 colunas)
+    # 1. Produção (Consumíveis 50x30mm - 2 colunas)
     "producao_ip_padrao": "192.168.14.111",
     "producao_ip_excecao": "192.168.14.151",
     "producao_usar_excecao": True,  # Ativo por padrão se a .111 estiver desligada na bancada
-    "producao_gap_mm": 3.0,
+    "producao_altura_mm": 30.0,
+    "producao_gap_mm": 2.5,
 
     # 2. RMA / UST (Unidade de Imagem 100x150mm)
     "rma_ip_padrao": "192.168.14.151",
@@ -164,12 +165,24 @@ def salvar_config(config):
         print(f"[CONFIG] Erro ao salvar config.json: {e}")
         return False
 
+def obter_altura_producao_mm():
+    """Retorna a altura física configurada (em mm) da etiqueta de Produção (padrão 30 mm)."""
+    config = carregar_config()
+    try:
+        val = float(str(config.get("producao_altura_mm", 30.0)).replace(",", "."))
+        if 15.0 <= val <= 80.0:
+            return val
+    except (TypeError, ValueError):
+        pass
+    return 30.0
+
+
 def obter_gap_mm(categoria="producao"):
-    """Retorna o GAP configurado em milímetros para 'producao' (50x38) ou 'grande' (100x150)."""
+    """Retorna o GAP configurado em milímetros para 'producao' (50x30) ou 'grande' (100x150)."""
     config = carregar_config()
     cat = str(categoria or "producao").lower().strip()
-    if cat in ("producao", "consumiveis", "pequena", "50x38"):
-        padrao = 3.0
+    if cat in ("producao", "consumiveis", "pequena", "50x38", "50x30"):
+        padrao = 2.5
         chave = "producao_gap_mm"
     else:
         padrao = 2.0

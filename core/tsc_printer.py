@@ -150,21 +150,24 @@ def _especificacao_perfil(perfil: str) -> Dict[str, Any]:
     perfil de etiquetadora ('producao' ou 'grande').
     """
     try:
-        from core.config import resolver_ip, obter_gap_mm
+        from core.config import resolver_ip, obter_gap_mm, obter_altura_producao_mm
     except ImportError:
         def resolver_ip(ip=None, tipo="producao"):
             return ip or ("192.168.14.111" if tipo == "producao" else "192.168.14.151")
         def obter_gap_mm(categoria="producao"):
-            return 3.0 if categoria == "producao" else 2.0
+            return 2.5 if categoria == "producao" else 2.0
+        def obter_altura_producao_mm():
+            return 30.0
 
     perfil_norm = str(perfil or "producao").strip().lower()
-    if perfil_norm in ("producao", "pequena", "50x38", "consumiveis"):
+    if perfil_norm in ("producao", "pequena", "50x38", "50x30", "consumiveis"):
+        alt = obter_altura_producao_mm()
         return {
-            "nome": "Produção (50x38mm - 2 colunas)",
+            "nome": f"Produção (50x{alt:g}mm - 2 colunas)",
             "ip": resolver_ip(tipo="producao"),
             "porta": PORTA_PADRAO_TSC,
             "largura_mm": 104,
-            "altura_mm": 38,
+            "altura_mm": alt,
             "gap_mm": obter_gap_mm("producao"),
             "density": 14,
             "speed": 3,

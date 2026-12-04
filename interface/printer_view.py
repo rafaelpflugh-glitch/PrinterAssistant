@@ -4153,7 +4153,7 @@ class PrinterView(ttk.Frame):
 
         tk.Label(
             frame,
-            text="PRODUÇÃO DE ETIQUETAS (50x38mm)",
+            text="PRODUÇÃO DE ETIQUETAS (50x30mm)",
             background=self.COR_FUNDO,
             foreground=self.COR_TEXTO,
             font=("Segoe UI", 13, "bold"),
@@ -4560,7 +4560,7 @@ class PrinterView(ttk.Frame):
         def acionar_calibrar_prod():
             if not messagebox.askyesno(
                 "Calibrar GAP — Produção",
-                f"Enviar calibração de GAP (50×38 mm, 2 colunas) para a TSC {tsc_ip}:{tsc_porta}?\n\n"
+                f"Enviar calibração de GAP (50×30 mm, 2 colunas) para a TSC {tsc_ip}:{tsc_porta}?\n\n"
                 "A impressora avançará 2 a 3 etiquetas para recalibrar o sensor.",
                 parent=dialogo,
             ):
