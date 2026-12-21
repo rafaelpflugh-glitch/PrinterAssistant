@@ -336,13 +336,13 @@ class SettingsWindow(tk.Toplevel):
 
         ttk.Label(
             aba,
-            text="Conexão com o Quadro do Trello (Somente Leitura)",
+            text="Conexão com o Quadro do Trello (Leitura e Anexos)",
             font=("Segoe UI", 12, "bold"),
         ).pack(anchor="w", pady=(0, 4))
 
         ttk.Label(
             aba,
-            text="Configure uma única vez para buscar os chamados automaticamente no módulo Etiqueta de Destino.",
+            text="Configure uma única vez para buscar chamados na Etiqueta de Destino e anexar relatórios PDF nos cartões.",
             foreground=COR_TEXTO_SECUNDARIO,
             font=("Segoe UI", 9),
         ).pack(anchor="w", pady=(0, 12))
@@ -404,7 +404,7 @@ class SettingsWindow(tk.Toplevel):
         txt_guia = (
             "1. Acesse https://trello.com/power-ups/admin logado na sua conta do Trello.\n"
             "2. Clique em 'Novo' (crie um Power-Up interno, ex.: 'PrinterAssistant') e copie a Chave de API (API Key).\n"
-            "3. Na mesma tela da Chave de API, clique no link 'Token' para autorizar acesso somente leitura e copie o Token.\n"
+            "3. Na mesma tela da Chave de API, clique no link 'Token' para autorizar o acesso (leitura e escrita para anexar PDFs) e copie o Token.\n"
             "4. Cole ambos acima, clique em 'Testar Conexão' e depois em 'Salvar Alterações'.\n\n"
             "Dica: Mesmo sem API Key/Token, você pode abrir 'Etiqueta Destino' e usar 'Importar JSON' ou 'Colar JSON'."
         )

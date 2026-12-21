@@ -2038,11 +2038,36 @@ class PrinterView(ttk.Frame):
                     )
                     caminho = retorno.get("arquivo") if isinstance(retorno, dict) else str(retorno)
                     if caminho:
-                        messagebox.showinfo(
-                            "Configuração e Suprimentos",
-                            f"Relatório digital gerado com sucesso.\n\nArquivo:\n{caminho}",
-                            parent=self,
-                        )
+                        modelo_dev = ""
+                        serial_dev = ""
+                        try:
+                            dados_dev = self.device.to_dict() if hasattr(self.device, "to_dict") else {}
+                            ident_dev = dados_dev.get("identificacao", {}) or {}
+                            modelo_dev = str(ident_dev.get("modelo") or "").strip()
+                            serial_dev = str(ident_dev.get("serial") or "").strip()
+                            if modelo_dev.lower() in ("desconhecido", "none"):
+                                modelo_dev = ""
+                            if serial_dev.lower() in ("desconhecido", "none"):
+                                serial_dev = ""
+                        except Exception:
+                            pass
+
+                        try:
+                            from core.trello_client import registrar_pdf_config_sessao
+                            from interface.trello_anexo_dialog import mostrar_confirmacao_digitalizacao_config
+                            registrar_pdf_config_sessao(serial_dev, modelo_dev, caminho)
+                            mostrar_confirmacao_digitalizacao_config(
+                                self,
+                                caminho_pdf=caminho,
+                                modelo=modelo_dev,
+                                serial=serial_dev,
+                            )
+                        except Exception:
+                            messagebox.showinfo(
+                                "Configuração e Suprimentos",
+                                f"Relatório digital gerado com sucesso.\n\nArquivo:\n{caminho}",
+                                parent=self,
+                            )
 
                 self._escolher_acao_relatorio(
                     "CONFIGURAÇÃO E SUPRIMENTOS",
@@ -4698,17 +4723,22 @@ class PrinterView(ttk.Frame):
         from interface.destino_dialog import DestinoDialog
 
         modelo = ""
+        serial = ""
         if self.device is not None:
             try:
                 dados = self.device.to_dict() if hasattr(self.device, "to_dict") else {}
                 ident = dados.get("identificacao", {}) or {}
                 modelo = str(ident.get("modelo") or "").strip()
+                serial = str(ident.get("serial") or "").strip()
                 if modelo.lower() in ("desconhecido", "none"):
                     modelo = ""
+                if serial.lower() in ("desconhecido", "none"):
+                    serial = ""
             except Exception:
                 modelo = ""
+                serial = ""
 
-        DestinoDialog(self, modelo_inicial=modelo)
+        DestinoDialog(self, modelo_inicial=modelo, serial_inicial=serial)
 
     # ========================================================
     # ATUALIZAR

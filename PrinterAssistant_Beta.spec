@@ -20,6 +20,7 @@ a = Analysis(
         'interface.theme',
         'interface.settings_window',
         'interface.destino_dialog',
+        'interface.trello_anexo_dialog',
         'interface.manual_ip_dialog',
         'interface.update_dialog',
         'interface.scan_dialog',

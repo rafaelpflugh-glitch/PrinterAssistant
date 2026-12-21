@@ -2,15 +2,11 @@
 ============================================================
 PRINTER ASSISTANT - INTEGRAÇÃO TRELLO (API + JSON)
 ============================================================
-Importa cartões do quadro Trello (via API oficial somente leitura
-ou via arquivo/texto JSON exportado do Trello) e extrai
-automaticamente os dados para a Etiqueta de Destino:
-  - Operação / Motivo (SUBSTITUIÇÃO, ADIÇÃO, RETORNO, etc.)
-  - Cliente (ex.: SICREDI VANGUARDA)
-  - Destino / Agência / Cidade (ex.: UA 77 - UBATUBA)
-  - Chamado (ex.: 140461)
-  - Equipamento (ex.: MX611)
-  - Campos personalizados adicionais (Endereço, OBS, CNPJ...)
+Importa cartões do quadro Trello (via API oficial ou via
+arquivo/texto JSON exportado do Trello), extrai dados para
+a Etiqueta de Destino e anexa relatórios PDF de Configuração
+e Suprimentos diretamente no cartão selecionado com comentário
+automático de modelo e número de série.
 ============================================================
 """
 
@@ -630,3 +626,349 @@ def buscar_quadro_trello_api(
             pass
 
     return parsear_json_trello(dados)
+
+
+# ============================================================
+# ANEXO DE PDF E COMENTÁRIO AUTOMÁTICO NO CARTÃO TRELLO
+# ============================================================
+
+def normalizar_codigo_modelo_filtro(modelo: str) -> str:
+    """
+    Extrai o código-base do modelo para filtrar cartões no Trello.
+    Exemplos:
+      - 'Lexmark MX611dhe' -> 'MX611'
+      - 'Lexmark CX725de'  -> 'CX725'
+      - 'Canon iR1643i'    -> '1643'
+      - 'MS622de'          -> 'MS622'
+    """
+    bruto = str(modelo or "").strip()
+    if not bruto or bruto.lower() in ("desconhecido", "none", "n/a", "nao informado"):
+        return ""
+
+    # Modelos Lexmark / Brother / Canon com prefixo + 3-4 dígitos (ignora sufixos como dhe, ade, de, dn)
+    m = re.search(
+        r"\b((?:M[SX]|C[SX]|X|B|MB|XM|XC|GX)\s?\d{3,4})\b|\b((?:M[SX]|C[SX]|X|B|MB|XM|XC|GX)\s?\d{3,4})[A-Za-z]{1,4}\b",
+        bruto,
+        flags=re.IGNORECASE,
+    )
+    if m:
+        cod = m.group(1) or m.group(2) or ""
+        return re.sub(r"\s+", "", cod).upper()
+
+    m_canon = re.search(r"\biR(?:A|C|ADV)?[\s-]?(\d{3,4})[A-Za-z0-9]*\b", bruto, flags=re.IGNORECASE)
+    if m_canon:
+        return m_canon.group(1)
+
+    m_num = re.search(r"([A-Za-z]{1,4}\d{3,4})", bruto)
+    if m_num:
+        return m_num.group(1).upper()
+
+    return bruto.split()[-1].upper()
+
+
+def montar_comentario_anexo_config(modelo: str = "", serial: str = "") -> str:
+    """Monta o comentário padrão registrado no cartão Trello ao anexar o PDF."""
+    m = str(modelo or "").strip()
+    s = str(serial or "").strip()
+    if m.lower() in ("desconhecido", "none", "n/a"):
+        m = ""
+    if s.lower() in ("desconhecido", "none", "n/a", "sem_serial"):
+        s = ""
+
+    partes = []
+    if m:
+        partes.append(m)
+    if s:
+        partes.append(f"Série: {s}")
+
+    if partes:
+        return f"Relatório de Configuração e Suprimentos anexado via Printer Assistant — {' | '.join(partes)}"
+    return "Relatório de Configuração e Suprimentos anexado via Printer Assistant."
+
+
+def comentar_cartao_trello(
+    card_id: str,
+    texto: str,
+    api_key: str,
+    token: str,
+    timeout: float = 15.0,
+) -> Dict[str, Any]:
+    """Publica um comentário em um cartão do Trello."""
+    cid = str(card_id or "").strip()
+    msg = str(texto or "").strip()
+    api_key = str(api_key or "").strip()
+    token = str(token or "").strip()
+
+    if not cid:
+        raise TrelloError("ID do cartão do Trello não informado.")
+    if not msg:
+        raise TrelloError("Texto do comentário está vazio.")
+    if not api_key or not token:
+        raise TrelloError("API Key e Token do Trello não configurados.")
+
+    try:
+        import requests
+    except ImportError as erro:
+        raise TrelloError("Biblioteca 'requests' não está instalada.") from erro
+
+    try:
+        resp = requests.post(
+            f"{TRELLO_API_BASE}/cards/{cid}/actions/comments",
+            params={"key": api_key, "token": token, "text": msg},
+            timeout=timeout,
+        )
+    except requests.RequestException as erro:
+        raise TrelloError(f"Falha de conexão ao comentar no cartão Trello:\n{erro}") from erro
+
+    if resp.status_code == 401:
+        raise TrelloError(
+            "Permissão negada ao comentar no Trello (401).\n"
+            "Verifique se o Token possui permissão de escrita (read,write)."
+        )
+    if resp.status_code >= 400:
+        raise TrelloError(f"Erro HTTP {resp.status_code} ao comentar no Trello:\n{resp.text[:300]}")
+
+    try:
+        return resp.json()
+    except ValueError:
+        return {"ok": True}
+
+
+def anexar_arquivo_cartao_trello(
+    card_id: str,
+    caminho_arquivo: str | Path,
+    api_key: str,
+    token: str,
+    nome_anexo: Optional[str] = None,
+    comentario: Optional[str] = None,
+    timeout: float = 30.0,
+) -> Dict[str, Any]:
+    """
+    Faz upload de um arquivo (ex.: PDF de Configuração e Suprimentos)
+    como anexo direto em um cartão do Trello e, opcionalmente, posta
+    um comentário automático no mesmo cartão.
+    """
+    cid = str(card_id or "").strip()
+    arq = Path(caminho_arquivo)
+    api_key = str(api_key or "").strip()
+    token = str(token or "").strip()
+
+    if not cid:
+        raise TrelloError(
+            "O cartão selecionado não possui ID do Trello.\n"
+            "Carregue os cartões pela API ou via JSON oficial do Trello."
+        )
+    if not arq.exists() or not arq.is_file():
+        raise TrelloError(f"Arquivo PDF não encontrado para envio:\n{arq}")
+    if not api_key or not token:
+        raise TrelloError(
+            "API Key e Token do Trello ainda não foram configurados.\n\n"
+            "Configure em ⚙ Configurações → aba Integração Trello."
+        )
+
+    try:
+        import requests
+    except ImportError as erro:
+        raise TrelloError("Biblioteca 'requests' não está instalada.") from erro
+
+    nome_envio = str(nome_anexo or arq.name).strip() or arq.name
+    mime = "application/pdf" if arq.suffix.lower() == ".pdf" else "application/octet-stream"
+
+    try:
+        with open(arq, "rb") as f:
+            resp = requests.post(
+                f"{TRELLO_API_BASE}/cards/{cid}/attachments",
+                params={"key": api_key, "token": token},
+                data={"name": nome_envio},
+                files={"file": (nome_envio, f, mime)},
+                timeout=timeout,
+            )
+    except requests.RequestException as erro:
+        raise TrelloError(
+            f"Falha de conexão ao anexar o arquivo no Trello.\n"
+            f"Verifique a internet e tente novamente.\n\n{erro}"
+        ) from erro
+
+    if resp.status_code == 401:
+        raise TrelloError(
+            "Permissão negada pelo Trello ao anexar o arquivo (401).\n"
+            "Verifique se o seu Token possui permissão de escrita (read,write)."
+        )
+    if resp.status_code == 404:
+        raise TrelloError(
+            "Cartão do Trello não encontrado ou sem permissão de acesso (404).\n"
+            "Atualize a lista de cartões e tente novamente."
+        )
+    if resp.status_code >= 400:
+        raise TrelloError(
+            f"Erro HTTP {resp.status_code} ao anexar arquivo no Trello:\n"
+            f"{resp.text[:300]}"
+        )
+
+    try:
+        dados_anexo = resp.json()
+    except ValueError:
+        dados_anexo = {"name": nome_envio}
+
+    comentario_ok = False
+    comentario_erro: Optional[str] = None
+    msg_coment = str(comentario or "").strip()
+    if msg_coment:
+        try:
+            comentar_cartao_trello(cid, msg_coment, api_key, token, timeout=15.0)
+            comentario_ok = True
+        except Exception as erro:
+            comentario_erro = str(erro)
+
+    return {
+        "sucesso": True,
+        "anexo": dados_anexo,
+        "nome_anexo": nome_envio,
+        "card_id": cid,
+        "comentario_ok": comentario_ok,
+        "comentario_erro": comentario_erro,
+    }
+
+
+# ============================================================
+# MEMÓRIA DE SESSÃO (VÍNCULO MÁQUINA <-> PDF <-> CARTÃO TRELLO)
+# ============================================================
+
+_SESSAO_PDF_CONFIG: Dict[str, Dict[str, str]] = {}
+_SESSAO_CARTAO_POR_SERIAL: Dict[str, Dict[str, Any]] = {}
+_SESSAO_ANEXADOS: Dict[Tuple[str, str], Dict[str, str]] = {}
+
+
+def _chave_serial_sessao(serial: str) -> str:
+    s = re.sub(r"[^A-Za-z0-9]+", "", str(serial or "").strip()).upper()
+    if s in ("", "DESCONHECIDO", "NONE", "NA", "SEMSERIAL"):
+        return ""
+    return s
+
+
+def registrar_pdf_config_sessao(serial: str, modelo: str, caminho_pdf: str | Path) -> None:
+    """Registra o último PDF de Config. e Suprimentos digitalizado nesta sessão."""
+    chave = _chave_serial_sessao(serial)
+    caminho_str = str(Path(caminho_pdf))
+    info = {
+        "serial": str(serial or "").strip(),
+        "modelo": str(modelo or "").strip(),
+        "caminho": caminho_str,
+    }
+    if chave:
+        _SESSAO_PDF_CONFIG[chave] = info
+    _SESSAO_PDF_CONFIG["__ULTIMO__"] = info
+
+
+def obter_pdf_config_sessao(serial: str) -> Optional[Path]:
+    """Retorna o último PDF de Config. e Suprimentos digitalizado para o serial na sessão."""
+    chave = _chave_serial_sessao(serial)
+    if not chave:
+        return None
+    info = _SESSAO_PDF_CONFIG.get(chave)
+    if not info:
+        return None
+    p = Path(info["caminho"])
+    return p if p.exists() else None
+
+
+def registrar_cartao_sessao(serial: str, cartao: Dict[str, Any]) -> None:
+    """Associa o cartão do Trello escolhido à máquina atual na sessão."""
+    chave = _chave_serial_sessao(serial)
+    if not chave or not isinstance(cartao, dict) or not cartao.get("id"):
+        return
+    _SESSAO_CARTAO_POR_SERIAL[chave] = dict(cartao)
+
+
+def obter_cartao_sessao(serial: str) -> Optional[Dict[str, Any]]:
+    """Retorna o último cartão Trello vinculado a este serial na sessão."""
+    chave = _chave_serial_sessao(serial)
+    if not chave:
+        return None
+    cartao = _SESSAO_CARTAO_POR_SERIAL.get(chave)
+    return dict(cartao) if isinstance(cartao, dict) else None
+
+
+def marcar_pdf_anexado_sessao(
+    caminho_pdf: str | Path,
+    card_id: str,
+    card_titulo: str = "",
+) -> None:
+    """Registra que este PDF já foi anexado ao cartão informado nesta sessão."""
+    arq_key = str(Path(caminho_pdf)).strip().lower()
+    cid = str(card_id or "").strip()
+    if arq_key and cid:
+        _SESSAO_ANEXADOS[(arq_key, cid)] = {
+            "card_id": cid,
+            "card_titulo": str(card_titulo or "").strip(),
+            "arquivo": str(Path(caminho_pdf)),
+        }
+
+
+def foi_pdf_anexado_sessao(
+    caminho_pdf: str | Path,
+    card_id: Optional[str] = None,
+) -> Optional[Dict[str, str]]:
+    """
+    Verifica se o PDF já foi anexado na sessão atual.
+    Se card_id for informado, verifica para aquele cartão específico;
+    caso contrário, retorna o registro mais recente de anexo desse PDF.
+    """
+    arq_key = str(Path(caminho_pdf)).strip().lower()
+    if not arq_key:
+        return None
+    if card_id:
+        return _SESSAO_ANEXADOS.get((arq_key, str(card_id).strip()))
+    for (ak, _), info in reversed(list(_SESSAO_ANEXADOS.items())):
+        if ak == arq_key:
+            return info
+    return None
+
+
+def localizar_ultimo_pdf_config(
+    serial: str,
+    pasta_relatorios: Optional[str | Path] = None,
+) -> Optional[Path]:
+    """
+    Localiza o PDF mais recente de Configuração e Suprimentos para o serial:
+      1. Primeiro na memória da sessão atual;
+      2. Depois na pasta oficial de digitalização (W:\\TEC\\Digitalizacao),
+         ignorando arquivos ANALISE_DRUM_*.pdf.
+    """
+    em_sessao = obter_pdf_config_sessao(serial)
+    if em_sessao is not None:
+        return em_sessao
+
+    chave = _chave_serial_sessao(serial)
+    if not chave:
+        return None
+
+    try:
+        if pasta_relatorios is None:
+            from core.relatorio_suprimentos import PASTA_RELATORIOS
+            pasta = Path(PASTA_RELATORIOS)
+        else:
+            pasta = Path(pasta_relatorios)
+
+        if not pasta.exists() or not pasta.is_dir():
+            return None
+
+        candidatos: List[Tuple[float, Path]] = []
+        for arq in pasta.glob("*.pdf"):
+            nome_up = arq.name.upper()
+            if nome_up.startswith("ANALISE_DRUM"):
+                continue
+            nome_limpo = re.sub(r"[^A-Za-z0-9]+", "", arq.stem).upper()
+            if chave in nome_limpo:
+                try:
+                    mtime = arq.stat().st_mtime
+                except OSError:
+                    mtime = 0.0
+                candidatos.append((mtime, arq))
+
+        if not candidatos:
+            return None
+        candidatos.sort(key=lambda item: item[0], reverse=True)
+        return candidatos[0][1]
+    except Exception:
+        return None

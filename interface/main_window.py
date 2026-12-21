@@ -306,15 +306,23 @@ class MainWindow(tk.Tk):
     ):
 
         modelo = ""
+        serial = ""
         if self.device is not None:
             try:
                 ident = getattr(self.device, "identificacao", {}) or {}
                 modelo = str(ident.get("modelo") or "").strip()
+                serial = str(ident.get("serial") or "").strip()
+                if modelo.lower() in ("desconhecido", "none"):
+                    modelo = ""
+                if serial.lower() in ("desconhecido", "none"):
+                    serial = ""
             except Exception:
                 modelo = ""
+                serial = ""
         DestinoDialog(
             self,
             modelo_inicial=modelo,
+            serial_inicial=serial,
         )
 
 
