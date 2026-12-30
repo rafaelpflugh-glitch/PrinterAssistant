@@ -558,7 +558,7 @@ class ScanDialog(tk.Toplevel):
 
             self.after(
                 0,
-                lambda:
+                lambda erro=erro:
                 self._impressao_erro(
                     erro
                 ),

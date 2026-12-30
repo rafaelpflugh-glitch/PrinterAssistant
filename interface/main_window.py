@@ -435,7 +435,7 @@ class MainWindow(tk.Tk):
         except Exception as e:
             self.after(
                 0,
-                lambda: self._ip_manual_erro(str(e)),
+                lambda e=e: self._ip_manual_erro(str(e)),
             )
 
 
@@ -840,7 +840,7 @@ class MainWindow(tk.Tk):
 
             self.after(
                 0,
-                lambda:
+                lambda erro=erro:
                 self._descoberta_erro(
                     erro
                 ),
@@ -1247,7 +1247,7 @@ class MainWindow(tk.Tk):
 
             self.after(
                 0,
-                lambda:
+                lambda erro=erro:
                 self._coleta_erro(
                     erro
                 ),
