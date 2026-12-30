@@ -6,38 +6,28 @@ RELATÓRIO DE DEMONSTRAÇÃO
 
 Responsabilidade:
 
-    - carregar a imagem oficial da página de demonstração;
+    - na MX611, mandar a impressora imprimir a página de
+      demonstração gravada na própria ROM (PJL LRUNFILE);
+    - nas demais, carregar a imagem oficial da página de
+      demonstração;
     - converter a imagem para dados raster PCL;
     - montar um job PCL de uma única página;
     - enviar o job para a UST através da porta RAW 9100.
 
 IMPORTANTE:
 
-    ESTE MÓDULO NÃO É AMARRADO A NENHUM MODELO DE IMPRESSORA.
+    A página nativa só é usada nos modelos listados em
+    MODELOS_DEMO_NATIVA, testados fisicamente. Canon, demais
+    Lexmark e modelos não identificados recebem a imagem.
 
-    A UST é apenas o destino do trabalho de impressão.
-
-    Portanto:
-
-        MX611
-        MS510
-        MX511
-        MX622
-        CS725
-        etc.
-
-    não possuem qualquer tratamento especial aqui.
-
-    O PrinterDevice fornece apenas o IP já conhecido.
+    O PrinterDevice fornece o IP e o modelo já coletados.
 
     NÃO existe:
 
         - descoberta de impressora;
         - consulta EWS;
         - SNMP;
-        - PJL;
         - nova coleta;
-        - identificação de modelo;
         - validação de serial.
 
 ============================================================
@@ -83,6 +73,28 @@ IMAGEM_DEMONSTRACAO = (
     / "print"
     / "too_dark"
     / "check_1.jpg"
+)
+
+
+# ============================================================
+# PÁGINA NATIVA (GRAVADA NA ROM DA IMPRESSORA)
+# ============================================================
+
+# Só entram aqui modelos em que o comando foi testado na
+# máquina. O nome do arquivo diferencia maiúsculas.
+#
+# MX611dhe: testado na bancada em 30/12/2026 (1 face).
+
+MODELOS_DEMO_NATIVA = (
+    "MX611",
+)
+
+UEL = b"\x1b%-12345X"
+
+PJL_DEMO_NATIVA = (
+    UEL
+    + b'@PJL LRUNFILE DEVICE=rom FILENAME="Demo Page.demo"\r\n'
+    + UEL
 )
 
 
@@ -892,6 +904,37 @@ def _obter_ip(
 
 
 # ============================================================
+# MODELO COM PÁGINA NATIVA
+# ============================================================
+
+def usa_demo_nativa(
+    device,
+):
+    """
+    Informa se o modelo já coletado tem a página de
+    demonstração nativa testada.
+
+    Na dúvida (IP solto, modelo desconhecido), responde False
+    e a imagem é usada.
+    """
+
+    identificacao = getattr(
+        device,
+        "identificacao",
+        None,
+    ) or {}
+
+    modelo = str(
+        identificacao.get("modelo") or ""
+    ).upper()
+
+    return any(
+        palavra.startswith(MODELOS_DEMO_NATIVA)
+        for palavra in modelo.split()
+    )
+
+
+# ============================================================
 # ENVIAR RAW
 # ============================================================
 
@@ -990,6 +1033,9 @@ def imprimir_relatorio_demonstracao(
     """
     Gera e envia a Página de Demonstração.
 
+    Na MX611 a própria impressora imprime a página gravada
+    na ROM. Nas demais, é enviada a imagem em PCL.
+
     Parâmetros:
 
         device:
@@ -997,6 +1043,7 @@ def imprimir_relatorio_demonstracao(
 
         imagem:
             Caminho opcional para a imagem oficial.
+            Se informado, a imagem é usada em qualquer modelo.
 
         ip:
             IP opcional da UST.
@@ -1008,9 +1055,38 @@ def imprimir_relatorio_demonstracao(
             Timeout da conexão TCP.
 
     O método não realiza nenhuma coleta.
-
-    O modelo da impressora não é utilizado.
     """
+
+    # --------------------------------------------------------
+    # PÁGINA NATIVA
+    # --------------------------------------------------------
+
+    if imagem is None and usa_demo_nativa(device):
+
+        destino_ip = _obter_ip(
+            device=device,
+            ip=ip,
+        )
+
+        enviar_raw(
+            PJL_DEMO_NATIVA,
+            destino_ip,
+            porta=porta,
+            timeout=timeout,
+        )
+
+        return {
+            "sucesso": True,
+            "relatorio": "demonstracao",
+            "destino": "UST",
+            "ip": destino_ip,
+            "porta": porta,
+            "protocolo": "RAW/PJL",
+            "imagem": None,
+            "bytes": len(
+                PJL_DEMO_NATIVA
+            ),
+        }
 
     # --------------------------------------------------------
     # IMAGEM
