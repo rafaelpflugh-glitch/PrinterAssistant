@@ -2361,14 +2361,17 @@ class PrinterDevice:
 
     async def _ler_snmp(
         self,
+        ler_ident=True,
+        ler_supplies=True,
     ):
         """
         Só lê a rede: devolve (identificação, suprimentos) sem
         alterar o device. Uma falha volta como a própria exceção,
-        para coletar_snmp() tratar cada parte separadamente.
+        para coletar_snmp() tratar cada parte separadamente. Uma
+        parte não solicitada volta como None.
         """
 
-        async def ler_supplies():
+        async def buscar_supplies():
 
             resultado = coletar_supplies(
                 self.ip
@@ -2387,10 +2390,18 @@ class PrinterDevice:
 
         partes = []
 
-        for ler in (
-            lambda: coletar_identificacao_snmp(self.ip),
-            ler_supplies,
+        for pedido, ler in (
+            (ler_ident, lambda: coletar_identificacao_snmp(self.ip)),
+            (ler_supplies, buscar_supplies),
         ):
+
+            if not pedido:
+
+                partes.append(
+                    None
+                )
+
+                continue
 
             try:
 
@@ -2407,6 +2418,68 @@ class PrinterDevice:
         return tuple(
             partes
         )
+
+
+    async def _completar_leitura_snmp(
+        self,
+        leitura,
+    ):
+        """
+        Repete só a parte da leitura que falhou ou veio incompleta.
+        Uma repetição sem resposta não apaga o que já tinha vindo.
+        """
+
+        ident, supplies = leitura
+
+        ident_ok = (
+            isinstance(ident, dict)
+            and all(
+                ident.get(campo) is not None
+                for campo in ("modelo", "serial", "contador")
+            )
+        )
+
+        supplies_ok = (
+            bool(supplies)
+            and not isinstance(supplies, Exception)
+        )
+
+        if ident_ok and supplies_ok:
+
+            return leitura
+
+        print(
+            "[DEVICE] Leitura SNMP incompleta. "
+            "Repetindo o que faltou..."
+        )
+
+        nova_ident, novos_supplies = await self._ler_snmp(
+            ler_ident=not ident_ok,
+            ler_supplies=not supplies_ok,
+        )
+
+        if not ident_ok and isinstance(nova_ident, dict):
+
+            anterior = (
+                ident
+                if isinstance(ident, dict)
+                else {}
+            )
+
+            ident = {
+                **anterior,
+                **{
+                    campo: valor
+                    for campo, valor in nova_ident.items()
+                    if valor is not None and valor is not False
+                },
+            }
+
+        if not supplies_ok and novos_supplies is not None:
+
+            supplies = novos_supplies
+
+        return ident, supplies
 
 
     async def coletar_snmp(
@@ -2801,8 +2874,23 @@ class PrinterDevice:
 
         try:
 
+            # Algumas controladoras deixam de responder SNMP enquanto
+            # geram o SYSDEBUG. O que faltou é lido de novo agora.
+            # Outras marcas e máquinas desligadas não geram SYSDEBUG:
+            # repetir ali só aumentaria a espera.
+            leitura = await leitura_snmp
+
+            if (
+                dados_sysdebug
+                or self.identificacao.get("fabricante") == "Lexmark"
+            ):
+
+                leitura = await self._completar_leitura_snmp(
+                    leitura
+                )
+
             await self.coletar_snmp(
-                await leitura_snmp
+                leitura
             )
 
         except Exception as erro:
