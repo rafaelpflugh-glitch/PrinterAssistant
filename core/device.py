@@ -2359,9 +2359,66 @@ class PrinterDevice:
     # SNMP
     # ========================================================
 
-    async def coletar_snmp(
+    async def _ler_snmp(
         self,
     ):
+        """
+        Só lê a rede: devolve (identificação, suprimentos) sem
+        alterar o device. Uma falha volta como a própria exceção,
+        para coletar_snmp() tratar cada parte separadamente.
+        """
+
+        async def ler_supplies():
+
+            resultado = coletar_supplies(
+                self.ip
+            )
+
+            if inspect.isawaitable(
+                resultado
+            ):
+
+                return await asyncio.wait_for(
+                    resultado,
+                    timeout=TIMEOUT_SNMP,
+                )
+
+            return resultado
+
+        partes = []
+
+        for ler in (
+            lambda: coletar_identificacao_snmp(self.ip),
+            ler_supplies,
+        ):
+
+            try:
+
+                partes.append(
+                    await ler()
+                )
+
+            except Exception as erro:
+
+                partes.append(
+                    erro
+                )
+
+        return tuple(
+            partes
+        )
+
+
+    async def coletar_snmp(
+        self,
+        leitura=None,
+    ):
+
+        if leitura is None:
+
+            leitura = await self._ler_snmp()
+
+        ident_snmp, dados = leitura
 
         # ----------------------------------------------------
         # 1. IDENTIFICAÇÃO DIRETA DO EQUIPAMENTO VIA SNMP
@@ -2369,7 +2426,8 @@ class PrinterDevice:
         # Consulta modelo, serial e contador pelas MIBs padrão e Lexmark.
         # Funciona mesmo que a impressora esteja sem toner, sem fotocondutor ou sem papel.
         try:
-            ident_snmp = await coletar_identificacao_snmp(self.ip)
+            if isinstance(ident_snmp, Exception):
+                raise ident_snmp
             if isinstance(ident_snmp, dict) and ident_snmp.get("ativo"):
                 self.conectividade["snmp"] = True
                 self.normalizar_identificacao(ident_snmp, "SNMP")
@@ -2387,37 +2445,12 @@ class PrinterDevice:
 
         try:
 
-            # ------------------------------------------------
-            # Primeiro tenta preservar o comportamento atual.
-            #
-            # coletar_supplies() é tratado como coroutine
-            # quando o módulo SNMP atual assim define.
-            # ------------------------------------------------
-
-            resultado = coletar_supplies(
-                self.ip
-            )
-
-
-            if inspect.isawaitable(
-                resultado
+            if isinstance(
+                dados,
+                Exception,
             ):
 
-                dados = await asyncio.wait_for(
-                    resultado,
-                    timeout=TIMEOUT_SNMP,
-                )
-
-            else:
-
-                # Compatibilidade caso coletar_supplies()
-                # seja alterado para função síncrona no futuro.
-
-                dados = await self.executar_com_timeout(
-                    lambda: resultado,
-                    TIMEOUT_SNMP,
-                    "SNMP",
-                )
+                raise dados
 
 
         except asyncio.TimeoutError:
@@ -2700,7 +2733,9 @@ class PrinterDevice:
         mod_atual = self.identificacao.get("modelo", "")
         if fab_atual == "Canon" or self.detectar_fabricante(mod_atual) == "Canon":
             eh_canon = True
-        else:
+        elif fab_atual != "Lexmark":
+            # Se o PJL já respondeu Lexmark, a sondagem Canon só
+            # gastaria tempo esperando OIDs que não existem.
             try:
                 coletor_c = CanonCollector(self.ip)
                 eh_canon = await coletor_c.eh_canon()
@@ -2725,6 +2760,19 @@ class PrinterDevice:
                 return self.to_dict()
             except Exception as erro_canon:
                 print(f"[DEVICE] Erro na coleta Canon: {erro_canon}")
+
+        # ----------------------------------------------------
+        # LEITURA SNMP EM PARALELO
+        # ----------------------------------------------------
+        # Só a leitura da rede roda junto com o SYSDEBUG. Os dados
+        # são aplicados depois dele, em coletar_snmp(), porque a
+        # ordem define qual fonte prevalece.
+        # ----------------------------------------------------
+
+        leitura_snmp = asyncio.create_task(
+            self._ler_snmp()
+        )
+
 
         # ----------------------------------------------------
         # SYSDEBUG (Lexmark)
@@ -2753,7 +2801,9 @@ class PrinterDevice:
 
         try:
 
-            await self.coletar_snmp()
+            await self.coletar_snmp(
+                await leitura_snmp
+            )
 
         except Exception as erro:
 
