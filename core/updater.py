@@ -23,6 +23,7 @@ Suporta automaticamente os dois modos de distribuição:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -53,6 +54,7 @@ class UpdateInfo:
     download_url: str = ""
     asset_nome: str = ""
     asset_tamanho: int = 0
+    asset_sha256: str = ""
     release_url: str = f"https://github.com/{GITHUB_REPO}/releases"
     erro: Optional[str] = None
     resumo_curto: str = ""
@@ -147,7 +149,7 @@ def _consultar_ultima_release_github(timeout: float = 5.0) -> Optional[dict]:
     return None
 
 
-def _extrair_asset_zip(release: dict) -> Tuple[str, str, int]:
+def _extrair_asset_zip(release: dict) -> Tuple[str, str, int, str]:
     assets = release.get("assets") or []
     for asset in assets:
         nome = str(asset.get("name") or "")
@@ -156,8 +158,15 @@ def _extrair_asset_zip(release: dict) -> Tuple[str, str, int]:
                 str(asset.get("browser_download_url") or ""),
                 nome,
                 int(asset.get("size") or 0),
+                _sha256_do_digest(asset.get("digest")),
             )
-    return ("", "", 0)
+    return ("", "", 0, "")
+
+
+def _sha256_do_digest(digest: Optional[str]) -> str:
+    """O GitHub publica o hash de cada arquivo da Release como 'sha256:<hex>'."""
+    m = re.fullmatch(r"sha256:([0-9a-f]{64})", str(digest or "").strip().lower())
+    return m.group(1) if m else ""
 
 
 def _run_git(args: list[str], cwd: Path, timeout: float = 15.0) -> subprocess.CompletedProcess:
@@ -198,7 +207,7 @@ def verificar_atualizacao(timeout: float = 5.0) -> UpdateInfo:
         tag = str(release.get("tag_name") or "").strip()
         notas = str(release.get("body") or "").strip()
         url_rel = str(release.get("html_url") or info.release_url)
-        dl_url, asset_nome, asset_tam = _extrair_asset_zip(release)
+        dl_url, asset_nome, asset_tam, asset_sha256 = _extrair_asset_zip(release)
 
         info.release_url = url_rel
         if versao_mais_nova(tag, __version__):
@@ -208,6 +217,7 @@ def verificar_atualizacao(timeout: float = 5.0) -> UpdateInfo:
             info.download_url = dl_url
             info.asset_nome = asset_nome
             info.asset_tamanho = asset_tam
+            info.asset_sha256 = asset_sha256
             info.resumo_curto = f"Nova versão {tag}"
 
     # 2. Se instalado via Git, também verifica commits pendentes em origin/<branch>
@@ -373,6 +383,14 @@ def aplicar_atualizacao_exe(
             None,
         )
 
+    if not info.asset_sha256:
+        return (
+            False,
+            "O GitHub não informou o código de verificação (SHA-256) desta versão. "
+            "Nada foi baixado nem instalado.",
+            None,
+        )
+
     app_dir = get_app_dir()
     exe_atual = Path(sys.executable).resolve()
     tmp_root = Path(tempfile.mkdtemp(prefix="pa_update_"))
@@ -388,6 +406,7 @@ def aplicar_atualizacao_exe(
         with urllib.request.urlopen(req, timeout=30) as resp:
             total = int(resp.headers.get("Content-Length") or info.asset_tamanho or 0)
             baixado = 0
+            sha256 = hashlib.sha256()
             bloco = 65536
             with open(zip_path, "wb") as out:
                 while True:
@@ -395,12 +414,23 @@ def aplicar_atualizacao_exe(
                     if not chunk:
                         break
                     out.write(chunk)
+                    sha256.update(chunk)
                     baixado += len(chunk)
                     if total > 0:
                         pct = 5 + int((baixado / total) * 70)
                         mb_b = baixado / (1024 * 1024)
                         mb_t = total / (1024 * 1024)
                         _prog(min(pct, 75), f"Baixando... {mb_b:.1f} MB / {mb_t:.1f} MB")
+
+        _prog(78, "Conferindo o arquivo baixado...")
+        if sha256.hexdigest() != info.asset_sha256:
+            shutil.rmtree(tmp_root, ignore_errors=True)
+            return (
+                False,
+                "O arquivo baixado não confere com o publicado no GitHub (SHA-256 diferente). "
+                "Nada foi instalado. Tente novamente.",
+                None,
+            )
 
         _prog(80, "Extraindo arquivos da nova versão...")
         extract_dir.mkdir(parents=True, exist_ok=True)
