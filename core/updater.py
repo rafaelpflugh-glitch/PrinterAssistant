@@ -468,7 +468,7 @@ tasklist /FI "PID eq %PID%" 2>NUL | find /I "%PID%" >NUL
 if "%ERRORLEVEL%"=="0" (
     set /a COUNT+=1
     if %COUNT% GEQ 20 goto APPLY
-    timeout /t 1 /nobreak >NUL
+    ping -n 2 127.0.0.1 >NUL
     goto WAITLOOP
 )
 
@@ -505,10 +505,16 @@ del "%~f0" >NUL 2>&1
 
 
 def iniciar_script_atualizacao_exe(bat_path: Path) -> None:
+    # Não usar DETACHED_PROCESS: sem console, o "tasklist | find" do script
+    # não funciona e a atualização nunca é aplicada. CREATE_NO_WINDOW dá a ele um
+    # console oculto, e o script continua depois que o programa fecha.
     subprocess.Popen(
         ["cmd.exe", "/c", str(bat_path)],
-        creationflags=_CREATE_NO_WINDOW | getattr(subprocess, "DETACHED_PROCESS", 0),
+        creationflags=_CREATE_NO_WINDOW,
         close_fds=True,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
     )
 
 

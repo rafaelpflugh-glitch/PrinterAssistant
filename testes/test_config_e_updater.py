@@ -9,7 +9,10 @@ Não usa rede nem toca no config.json real.
 import hashlib
 import io
 import json
+import os
+import subprocess
 import tempfile
+import time
 import unittest
 import zipfile
 from pathlib import Path
@@ -70,6 +73,36 @@ class TestZipDaAtualizacao(unittest.TestCase):
         ok, _, _, usou_rede = self.aplicar("")
         self.assertFalse(ok)
         self.assertFalse(usou_rede)
+
+    @unittest.skipUnless(os.name == "nt", "script .bat do Windows")
+    def test_instalador_copia_arquivos_e_preserva_config(self):
+        """Roda o .bat real numa instalação falsa; já travou por falta de console."""
+        with tempfile.TemporaryDirectory() as pasta:
+            app = Path(pasta) / "app"
+            (app / "_internal").mkdir(parents=True)
+            (app / "PrinterAssistant_Beta.exe").write_bytes(b"antigo")
+            (app / "_internal" / "config.json").write_text("do tecnico", encoding="utf-8")
+            morto = subprocess.Popen(["cmd.exe", "/c", "exit"])
+            morto.wait()
+            info = updater.UpdateInfo(download_url="https://exemplo.invalid/a.zip", asset_nome="a.zip", asset_sha256=self.sha)
+            resposta = io.BytesIO(self.zip)
+            resposta.headers = {}
+            with mock.patch.object(updater, "get_app_dir", return_value=app), \
+                    mock.patch.object(updater.sys, "executable", str(app / "PrinterAssistant_Beta.exe")), \
+                    mock.patch.object(updater.os, "getpid", return_value=morto.pid), \
+                    mock.patch.object(updater.urllib.request, "urlopen", return_value=resposta):
+                ok, msg, bat = updater.aplicar_atualizacao_exe(info)
+            self.assertTrue(ok, msg)
+            # O exe falso não pode ser aberto: abriria um aviso do Windows.
+            script = bat.read_text(encoding="cp1252")
+            bat.write_text(script.replace('start "" "%EXE%"', "rem"), encoding="cp1252")
+            updater.iniciar_script_atualizacao_exe(bat)
+            limite = time.monotonic() + 20
+            while bat.exists() and time.monotonic() < limite:
+                time.sleep(0.2)
+            self.assertFalse(bat.exists(), "o instalador não terminou")
+            self.assertEqual((app / "PrinterAssistant_Beta.exe").read_bytes(), b"novo")
+            self.assertEqual((app / "_internal" / "config.json").read_text(encoding="utf-8"), "do tecnico")
 
     def test_hash_vem_da_release(self):
         release = {"assets": [{"name": "a.zip", "browser_download_url": "u", "size": 3, "digest": f"sha256:{self.sha}"}]}
