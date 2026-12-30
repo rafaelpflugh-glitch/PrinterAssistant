@@ -11,12 +11,14 @@ a = Analysis(
     datas=[
         (str(BASE_DIR / 'assets'), 'assets'),
         (str(BASE_DIR / 'database'), 'database'),
-        (str(BASE_DIR / 'config.json'), '.'),
     ],
     hiddenimports=[
         'interface',
         'interface.main_window',
         'interface.printer_view',
+        'interface.rma_dialog',
+        'interface.producao_dialog',
+        'interface.marcas_dialog',
         'interface.theme',
         'interface.settings_window',
         'interface.destino_dialog',

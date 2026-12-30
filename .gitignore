@@ -58,3 +58,55 @@ Thumbs.db
 ehthumbs.db
 Desktop.ini
 .DS_Store
+
+# Configuração de cada PC (o programa cria com os padrões de core/config.py)
+/config.json
+
+# Backups antigos do código
+/backup/
+/backup_*/
+
+# Dumps, coletas e estado local gerados por impressoras
+/data/*
+!/data/commands.json
+!/data/producao_consumiveis.json
+/dumps/
+/ews/capabilities/
+/ews/dump/
+/ews/knowledge/
+/ews/maps/
+/ews/raw/
+/printers/*.json
+/assets/ativo_*.json
+/dados/contexto.json
+/reports/*.txt
+/reports/*.json
+/memoria_historico.json
+/selected_printer.json
+/session.json
+
+# Saídas de teste soltas na raiz
+/*.txt
+!/requirements.txt
+/*.html
+!/mockup_interface.html
+/teste.pdf
+
+# Arquivos vazios criados por comandos digitados errado
+/1
+/GET
+/None
+/OperationRegistry
+/bytes
+/cd
+/coordena
+/dict\[str
+/dir
+/findstr
+/int
+/list\[str\]
+/mkdir
+/notepad
+/powershell
+/python
+/str

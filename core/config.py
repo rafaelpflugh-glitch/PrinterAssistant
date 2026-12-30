@@ -19,18 +19,18 @@ CONFIG_PADRAO = {
     # 1. Produção (Consumíveis 50x30mm - 2 colunas)
     "producao_ip_padrao": "192.168.14.111",
     "producao_ip_excecao": "192.168.14.151",
-    "producao_usar_excecao": True,  # Ativo por padrão se a .111 estiver desligada na bancada
+    "producao_usar_excecao": False,
     "producao_altura_mm": 30.0,
     "producao_gap_mm": 2.5,
 
     # 2. RMA / UST (Unidade de Imagem 100x150mm)
     "rma_ip_padrao": "192.168.14.151",
-    "rma_ip_excecao": "192.168.14.151",
+    "rma_ip_excecao": "192.168.14.111",
     "rma_usar_excecao": False,
 
     # 3. Ativo Patrimonial (100x150mm)
     "ativo_ip_padrao": "192.168.14.151",
-    "ativo_ip_excecao": "192.168.14.151",
+    "ativo_ip_excecao": "192.168.14.111",
     "ativo_usar_excecao": False,
 
     # 4. Etiqueta de Destino (150x100mm paisagem na Etiqueta Grande)
@@ -106,9 +106,11 @@ def _salvar_segredos_trello(segredos):
 def carregar_config():
     """Lê as configurações salvas de config.json + credenciais locais de trello_secret.json."""
     if not CONFIG_FILE.exists():
-        salvar_config(CONFIG_PADRAO)
+        # Os segredos entram antes de salvar: salvar_config() regrava o
+        # trello_secret.json e apagaria as credenciais se viessem vazias.
         config = CONFIG_PADRAO.copy()
         config.update(_carregar_segredos_trello())
+        salvar_config(config)
         return config
 
     try:
@@ -151,7 +153,7 @@ def salvar_config(config):
         copia_publica = dict(config)
         segredos = {k: str(copia_publica.get(k) or "").strip() for k in _CHAVES_SECRETAS_TRELLO}
 
-        # Nunca grava API Key nem Token dentro do config.json versionado
+        # Nunca grava API Key nem Token dentro do config.json
         for k in _CHAVES_SECRETAS_TRELLO:
             copia_publica[k] = ""
 
